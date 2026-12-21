@@ -5,6 +5,9 @@ import Svg, { Defs, LinearGradient, Stop, Rect, Path } from "react-native-svg";
 import { User, Lock, Eye, EyeOff, LogIn, Check, Tv } from "lucide-react-native";
 import { useAuthStore } from "../../stores/authStore";
 import { loginSchema } from "../../schemas/auth.schema";
+import appConfig from "../../../app.json";
+
+const APP_VERSION = appConfig?.expo?.version || "1.1.0";
 
 const MUTED_ICON = "#8c634d";
 const FOCUS_ICON = "#e86f1f";
@@ -348,6 +351,10 @@ export function LoginScreen({ navigation }) {
               <Tv size={15} color="#c75410" />
               <Text className="text-xs font-bold text-[#2b1409]">View Kitchen Display</Text>
             </Pressable>
+
+            <Text className="text-[11px] font-medium text-[#8c634d] mt-4">
+              Version {APP_VERSION}
+            </Text>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
