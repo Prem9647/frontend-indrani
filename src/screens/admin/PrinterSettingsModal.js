@@ -11,12 +11,13 @@ import {
   isWebSerialSupported,
   listSystemPrinters,
   printReceipt,
+  scanElectronSerialPorts,
 } from "../../lib/thermalPrinter";
 
 const MODE_OPTIONS_DESKTOP = [
   ...(isElectronApp() ? [{ value: "electron", label: "Windows Printer (USB / BT)", hint: "Silent print via installed Windows driver" }] : []),
-  ...(isWebSerialSupported() && !isElectronApp()
-    ? [{ value: "serial", label: "USB / BT Direct (ESC/POS)", hint: "Direct raw print + auto-cut via Chrome/Edge" }]
+  ...(isWebSerialSupported()
+    ? [{ value: "serial", label: "USB / BT Direct (ESC/POS)", hint: "Direct raw ESC/POS + Auto-Cut (Bluetooth COM / USB)" }]
     : []),
 ];
 
@@ -27,12 +28,25 @@ const MODE_OPTIONS_ANDROID = [
 export function PrinterSettingsModal({ visible, settings, onClose, onSave }) {
   const [draft, setDraft] = useState(settings);
   const [systemPrinters, setSystemPrinters] = useState([]);
+  const [serialPorts, setSerialPorts] = useState([]);
+  const [scanningPorts, setScanningPorts] = useState(false);
   const [serialReady, setSerialReady] = useState(false);
   const [statusMessage, setStatusMessage] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
   const [testing, setTesting] = useState(false);
 
   const modeOptions = Platform.OS === "android" ? MODE_OPTIONS_ANDROID : MODE_OPTIONS_DESKTOP;
+
+  async function refreshSerialPorts() {
+    if (!isElectronApp() || !isWebSerialSupported()) return;
+    setScanningPorts(true);
+    try {
+      const ports = await scanElectronSerialPorts();
+      setSerialPorts(ports);
+    } finally {
+      setScanningPorts(false);
+    }
+  }
 
   useEffect(() => {
     if (!visible) return;
@@ -44,6 +58,7 @@ export function PrinterSettingsModal({ visible, settings, onClose, onSave }) {
 
     if (isElectronApp()) {
       listSystemPrinters().then(setSystemPrinters);
+      refreshSerialPorts();
     }
     if (isWebSerialSupported()) {
       hasAuthorizedSerialPort().then(setSerialReady);
@@ -52,13 +67,18 @@ export function PrinterSettingsModal({ visible, settings, onClose, onSave }) {
 
   if (!visible) return null;
 
-  async function handleConnectSerial() {
+  async function handleConnectSerial(portName = "") {
     setErrorMessage(null);
     setStatusMessage(null);
     try {
-      await connectSerialPort(draft.baudRate);
+      await connectSerialPort(draft.baudRate, portName);
+      if (portName) {
+        setDraft((prev) => ({ ...prev, serialPortName: portName }));
+      }
       setSerialReady(true);
-      setStatusMessage("USB / Bluetooth serial port connected.");
+      setStatusMessage(
+        portName ? `Connected to ${portName} (ESC/POS ready).` : "USB / Bluetooth serial port connected."
+      );
     } catch (err) {
       setErrorMessage(err.message);
     }
@@ -200,19 +220,73 @@ export function PrinterSettingsModal({ visible, settings, onClose, onSave }) {
             ) : null}
 
             {draft.mode === "serial" ? (
-              <View className="flex-row items-center justify-between">
-                <Text className="text-xs font-bold text-[#7a533e]">
-                  Port Status: {serialReady ? "Connected" : "Not Connected"}
-                </Text>
-                <Pressable
-                  onPress={handleConnectSerial}
-                  className="px-3 py-1.5 rounded-xl bg-[#e86f1f] active:bg-[#c75410]"
-                >
-                  <Text className="text-xs font-bold text-white">
-                    {serialReady ? "Change USB / BT Port" : "Connect USB / BT Port"}
+              isElectronApp() ? (
+                <View className="gap-2">
+                  <View className="flex-row items-center justify-between">
+                    <Text className="text-xs font-bold text-[#7a533e] uppercase tracking-wider">
+                      Bluetooth / USB COM Port
+                    </Text>
+                    <Pressable
+                      onPress={refreshSerialPorts}
+                      disabled={scanningPorts}
+                      className="px-2.5 py-1 rounded-lg bg-[#fff4e8] border border-[#f0d9c5]"
+                    >
+                      <Text className="text-[11px] font-bold text-[#c75410]">
+                        {scanningPorts ? "Scanning..." : "Refresh Ports"}
+                      </Text>
+                    </Pressable>
+                  </View>
+                  {serialPorts.length === 0 ? (
+                    <Text className="text-xs text-[#8c634d]">
+                      No COM ports found. Make sure your Bluetooth printer is turned on and paired, then tap Refresh Ports.
+                    </Text>
+                  ) : (
+                    <View className="gap-1.5">
+                      {serialPorts.map((p) => {
+                        const selected = draft.serialPortName === p.portName;
+                        const isBt = String(p.deviceInstanceId || "").toUpperCase().includes("BTHENUM");
+                        return (
+                          <Pressable
+                            key={p.portId || p.portName}
+                            onPress={() => handleConnectSerial(p.portName)}
+                            className={`px-3 py-2 rounded-xl border flex-row items-center justify-between ${
+                              selected ? "border-[#e86f1f] bg-[#fff4e8]" : "border-[#f0d9c5] bg-white"
+                            }`}
+                          >
+                            <View className="flex-1 pr-2">
+                              <Text className="text-sm font-bold text-[#2b1409]" numberOfLines={1}>
+                                {p.portName}{isBt ? " (Bluetooth)" : ""}
+                              </Text>
+                              {p.displayName ? (
+                                <Text className="text-[11px] text-[#8c634d]" numberOfLines={1}>
+                                  {p.displayName}
+                                </Text>
+                              ) : null}
+                            </View>
+                            {selected ? (
+                              <Text className="text-[10px] font-bold text-[#c75410]">SELECTED</Text>
+                            ) : null}
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  )}
+                </View>
+              ) : (
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-xs font-bold text-[#7a533e]">
+                    Port Status: {serialReady ? "Connected" : "Not Connected"}
                   </Text>
-                </Pressable>
-              </View>
+                  <Pressable
+                    onPress={() => handleConnectSerial()}
+                    className="px-3 py-1.5 rounded-xl bg-[#e86f1f] active:bg-[#c75410]"
+                  >
+                    <Text className="text-xs font-bold text-white">
+                      {serialReady ? "Change USB / BT Port" : "Connect USB / BT Port"}
+                    </Text>
+                  </Pressable>
+                </View>
+              )
             ) : null}
 
             <ErrorBanner message={errorMessage} />

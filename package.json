@@ -54,9 +54,16 @@
     },
     "appId": "com.indhranimess.desktop",
     "productName": "Indrani Mess",
+    "npmRebuild": false,
     "directories": {
       "buildResources": "assets"
     },
+    "files": [
+      "main.js",
+      "preload.js",
+      "web-build/**/*",
+      "!node_modules/**/*"
+    ],
     "win": {
       "target": "nsis"
     }

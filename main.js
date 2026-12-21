@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, session } = require('electron');
 const path = require('path');
 const http = require('http');
 const fs = require('fs');
@@ -6,6 +6,9 @@ const net = require('net');
 
 const PORT = 40592;
 let mainWindow = null;
+let isScanningSerialPorts = false;
+let scannedSerialPorts = [];
+let preferredSerialPortName = '';
 
 // Create a tiny local server to serve the React Native files
 const server = http.createServer((req, res) => {
@@ -140,6 +143,67 @@ ipcMain.handle('printer:print-network', async (_event, { host, port = 9100, data
   });
 });
 
+ipcMain.handle('printer:begin-serial-scan', () => {
+  isScanningSerialPorts = true;
+  scannedSerialPorts = [];
+  return true;
+});
+
+ipcMain.handle('printer:finish-serial-scan', () => {
+  isScanningSerialPorts = false;
+  return scannedSerialPorts;
+});
+
+ipcMain.handle('printer:set-preferred-serial-port', (_event, portName) => {
+  preferredSerialPortName = String(portName || '');
+  return preferredSerialPortName;
+});
+
+function setupSerialPermissions() {
+  const ses = session.defaultSession;
+  ses.setPermissionCheckHandler((_webContents, permission) => {
+    if (permission === 'serial') return true;
+    return true;
+  });
+  ses.setDevicePermissionHandler((details) => {
+    if (details.deviceType === 'serial') return true;
+    return false;
+  });
+  ses.on('select-serial-port', (event, portList, _webContents, callback) => {
+    event.preventDefault();
+    const mapped = (portList || []).map((p) => ({
+      portId: p.portId,
+      portName: p.portName || '',
+      displayName: p.displayName || '',
+      deviceInstanceId: p.deviceInstanceId || '',
+    }));
+
+    if (isScanningSerialPorts) {
+      scannedSerialPorts = mapped;
+      isScanningSerialPorts = false;
+      callback('');
+      return;
+    }
+
+    if (preferredSerialPortName) {
+      const exact = mapped.find(
+        (p) => p.portName.toLowerCase() === preferredSerialPortName.toLowerCase()
+      );
+      if (exact) {
+        callback(exact.portId);
+        return;
+      }
+    }
+
+    if (mapped.length === 1) {
+      callback(mapped[0].portId);
+      return;
+    }
+
+    callback('');
+  });
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1200,
@@ -157,6 +221,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  setupSerialPermissions();
   server.listen(PORT, () => {
     createWindow();
   });

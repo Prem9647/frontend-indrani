@@ -32,6 +32,7 @@ export function getDefaultPrinterSettings() {
     autoCut: true,
     mode: defaultMode, // electron | serial | android_rawbt
     deviceName: "",
+    serialPortName: "",
     baudRate: 9600,
     networkHost: "",
     networkPort: 9100,
@@ -81,9 +82,32 @@ export async function hasAuthorizedSerialPort() {
   }
 }
 
-export async function connectSerialPort(baudRate = 9600) {
+export async function scanElectronSerialPorts() {
+  if (!isElectronApp() || !isWebSerialSupported()) return [];
+  if (typeof window.electronPrinter?.beginSerialScan !== "function") return [];
+  await window.electronPrinter.beginSerialScan();
+  try {
+    await navigator.serial.requestPort();
+  } catch {
+    // Expected: main process cancels requestPort after capturing the COM port list
+  }
+  return window.electronPrinter.finishSerialScan();
+}
+
+export async function connectSerialPort(baudRate = 9600, preferredPortName = "") {
   if (!isWebSerialSupported()) {
-    throw new Error("Web Serial is only supported in Chrome or Edge on desktop.");
+    throw new Error("Web Serial is only supported in Chrome, Edge, or the Indrani Mess Desktop App.");
+  }
+  if (isElectronApp() && preferredPortName && typeof window.electronPrinter?.setPreferredSerialPort === "function") {
+    await window.electronPrinter.setPreferredSerialPort(preferredPortName);
+  }
+  if (activeSerialPort) {
+    try {
+      await activeSerialPort.close();
+    } catch {
+      // Ignore close error on already-closed port
+    }
+    activeSerialPort = null;
   }
   const port = await navigator.serial.requestPort();
   if (!port.readable && !port.writable) {
@@ -93,29 +117,63 @@ export async function connectSerialPort(baudRate = 9600) {
   return port;
 }
 
-async function writeSerialEscPos(bytes, baudRate = 9600) {
+async function resolveSerialPort(baudRate = 9600, preferredPortName = "") {
+  if (activeSerialPort) return activeSerialPort;
+
+  if (isElectronApp() && preferredPortName && typeof window.electronPrinter?.setPreferredSerialPort === "function") {
+    await window.electronPrinter.setPreferredSerialPort(preferredPortName);
+    const port = await navigator.serial.requestPort();
+    if (!port.writable) {
+      await port.open({ baudRate: Number(baudRate) || 9600 });
+    }
+    activeSerialPort = port;
+    return port;
+  }
+
+  const ports = await navigator.serial.getPorts();
+  if (ports.length > 0) {
+    const port = ports[0];
+    if (!port.writable) {
+      await port.open({ baudRate: Number(baudRate) || 9600 });
+    }
+    activeSerialPort = port;
+    return port;
+  }
+
+  throw new Error("No USB/Bluetooth serial port connected. Open Printer Setup and select your COM port.");
+}
+
+async function writeSerialEscPos(bytes, baudRate = 9600, preferredPortName = "") {
   if (!isWebSerialSupported()) {
     throw new Error("Web Serial is not supported in this browser. Use Chrome/Edge or Windows Printer mode.");
   }
-  let port = activeSerialPort;
-  if (!port) {
-    const ports = await navigator.serial.getPorts();
-    if (ports.length > 0) {
-      port = ports[0];
-      activeSerialPort = port;
-    }
-  }
-  if (!port) {
-    throw new Error("No USB/Bluetooth serial port connected. Open Printer Setup and click Connect USB / BT Port.");
-  }
-  if (!port.writable) {
-    await port.open({ baudRate: Number(baudRate) || 9600 });
-  }
-  const writer = port.writable.getWriter();
+
+  let port = await resolveSerialPort(baudRate, preferredPortName);
   try {
-    await writer.write(bytes);
-  } finally {
-    writer.releaseLock();
+    if (!port.writable) {
+      await port.open({ baudRate: Number(baudRate) || 9600 });
+    }
+    const writer = port.writable.getWriter();
+    try {
+      await writer.write(bytes);
+    } finally {
+      writer.releaseLock();
+    }
+  } catch (err) {
+    // Reconnect once if Bluetooth SPP / USB port was power-cycled or disconnected
+    try {
+      await port.close();
+    } catch {
+      // Ignore close failure
+    }
+    activeSerialPort = null;
+    port = await resolveSerialPort(baudRate, preferredPortName);
+    const writer = port.writable.getWriter();
+    try {
+      await writer.write(bytes);
+    } finally {
+      writer.releaseLock();
+    }
   }
 }
 
@@ -194,7 +252,7 @@ export async function printReceipt(receipt, settings) {
 
     case "serial": {
       const escPosBytes = buildEscPosPayload(receipt, config);
-      return writeSerialEscPos(escPosBytes, config.baudRate);
+      return writeSerialEscPos(escPosBytes, config.baudRate, config.serialPortName);
     }
 
     case "browser": {
