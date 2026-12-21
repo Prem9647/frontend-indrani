@@ -11,3 +11,4 @@ export { ErrorBanner } from "./ErrorBanner";
 export { CancelPromptModal } from "./CancelPromptModal";
 export { ToastHost, toast } from "./Toast";
 export { ConfirmHost, confirm } from "./ConfirmDialog";
+export { AppUpdatePrompt } from "./AppUpdatePrompt";

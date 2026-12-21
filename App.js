@@ -5,7 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { NavigationContainer } from "@react-navigation/native";
 import { RootNavigator } from "./src/navigation/RootNavigator";
-import { ConfirmHost, ToastHost } from "./src/components/ui";
+import { AppUpdatePrompt, ConfirmHost, ToastHost } from "./src/components/ui";
 
 export default function App() {
   const [fontsLoaded, fontError] = useFonts({
@@ -28,6 +28,7 @@ export default function App() {
         <StatusBar style="dark" />
         <RootNavigator />
       </NavigationContainer>
+      <AppUpdatePrompt />
       <ConfirmHost />
       <ToastHost />
     </SafeAreaProvider>
