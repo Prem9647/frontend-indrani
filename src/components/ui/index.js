@@ -9,3 +9,5 @@ export { LoadingIndicator } from "./LoadingIndicator";
 export { Divider } from "./Divider";
 export { ErrorBanner } from "./ErrorBanner";
 export { CancelPromptModal } from "./CancelPromptModal";
+export { ToastHost, toast } from "./Toast";
+export { ConfirmHost, confirm } from "./ConfirmDialog";

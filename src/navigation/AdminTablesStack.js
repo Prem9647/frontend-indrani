@@ -10,7 +10,7 @@ const Stack = createNativeStackNavigator();
 function TablesListWithShell({ navigation, route }) {
   return (
     <AdminShell activeRoute="Tables" navigation={navigation}>
-      <TablesListScreen navigation={navigation} route={route} />
+      <TablesListScreen navigation={navigation} route={route} showToolbar={false} />
     </AdminShell>
   );
 }

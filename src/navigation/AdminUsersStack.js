@@ -4,7 +4,6 @@ import { LogoutButton } from "../components/LogoutButton";
 import { AdminShell, WIDE_BREAKPOINT } from "./AdminShell";
 import { PAGE_HEADER_SCREEN_OPTIONS } from "./headerOptions";
 import { UsersListScreen } from "../screens/admin/UsersListScreen";
-import { UserDetailsScreen } from "../screens/admin/UserDetailsScreen";
 
 const Stack = createNativeStackNavigator();
 
@@ -36,7 +35,6 @@ export function AdminUsersStack() {
         component={UsersListWithShell}
         options={isWide ? { headerShown: false } : { title: "Users" }}
       />
-      <Stack.Screen name="UserDetails" component={UserDetailsScreen} options={{ title: "User Details", headerShown: !isWide }} />
     </Stack.Navigator>
   );
 }

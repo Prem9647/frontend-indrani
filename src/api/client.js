@@ -19,16 +19,31 @@ export function registerUnauthorizedHandler(handler) {
   onUnauthorized = handler;
 }
 
+function formatApiErrorMessage(error) {
+  const apiMessage = error.response?.data?.error?.message;
+  if (apiMessage) return apiMessage;
+
+  const rawMessage = error.message ?? "";
+  if (error.code === "ECONNABORTED" || /timeout/i.test(rawMessage)) {
+    return "Low internet connection. Please check your internet and try again.";
+  }
+  if (!error.response || error.code === "ERR_NETWORK" || /network error|failed to fetch/i.test(rawMessage)) {
+    return "No or slow internet connection. Please check your internet and try again.";
+  }
+  return rawMessage || "Something went wrong";
+}
+
 // Every response resolves to the backend's envelope as-is ({ success, data,
 // meta? }) — callers destructure `data`/`meta` themselves. See
 // .claude/skills/api-design/skill.md.
 api.interceptors.response.use(
   (response) => response.data,
   (error) => {
-    if (error.response?.status === 401 && onUnauthorized) {
+    const requestUrl = error.config?.url || "";
+    const isLoginRequest = requestUrl.includes("/auth/login");
+    if (error.response?.status === 401 && !isLoginRequest && onUnauthorized) {
       onUnauthorized();
     }
-    const message = error.response?.data?.error?.message ?? error.message ?? "Something went wrong";
-    return Promise.reject(new Error(message));
+    return Promise.reject(new Error(formatApiErrorMessage(error)));
   }
 );

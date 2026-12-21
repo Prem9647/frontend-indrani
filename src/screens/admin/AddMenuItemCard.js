@@ -12,11 +12,12 @@ const addMenuItemSchema = z.object({
   name: z.string().min(1, "Item name is required"),
   description: z.string().optional(),
   price: z.coerce.number({ invalid_type_error: "Enter a price" }).nonnegative(),
+  parcelCharge: z.coerce.number({ invalid_type_error: "Enter a parcel charge" }).nonnegative().optional(),
   prepTimeMinutes: z.coerce.number().nonnegative().optional(),
   categoryIds: z.array(z.string()).min(1, "Choose at least one category"),
 });
 
-const DEFAULTS = { name: "", description: "", price: "", prepTimeMinutes: "", categoryIds: [] };
+const DEFAULTS = { name: "", description: "", price: "", parcelCharge: "", prepTimeMinutes: "", categoryIds: [] };
 
 export function AddMenuItemCard({ visible, categories, onClose, onCreated }) {
   const [formError, setFormError] = useState(null);
@@ -50,6 +51,7 @@ export function AddMenuItemCard({ visible, categories, onClose, onCreated }) {
     try {
       await menuItemsApi.create({
         ...values,
+        parcelCharge: values.parcelCharge ? Number(values.parcelCharge) : 0,
         prepTimeMinutes: values.prepTimeMinutes || undefined,
         isBestseller,
         isVegetarian,
@@ -62,17 +64,23 @@ export function AddMenuItemCard({ visible, categories, onClose, onCreated }) {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable className="flex-1 bg-black/40 items-center justify-center p-4" onPress={onClose}>
+      <Pressable className="flex-1 items-center justify-center p-4" style={{ backgroundColor: "rgba(43, 20, 9, 0.55)" }} onPress={onClose}>
         <Pressable onPress={(e) => e.stopPropagation()} className="w-full max-w-[460px]" style={{ maxHeight: "90%" }}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Card className="gap-3">
-              <View className="flex-row items-center justify-between mb-1">
-                <Text className="text-lg font-semibold text-brand-900">Add Menu Item</Text>
+            <Card className="!p-0 rounded-2xl overflow-hidden border-[#f0d9c5]">
+              <View className="flex-row items-center justify-between px-5 py-4 border-b border-[#f2e2d4] bg-[#fff9f3]">
+                <View className="flex-row items-center gap-2.5">
+                  <View className="w-8 h-8 rounded-full items-center justify-center" style={{ backgroundColor: "#fde9d7" }}>
+                    <Ionicons name="fast-food-outline" size={16} color="#e86f1f" />
+                  </View>
+                  <Text className="text-lg font-extrabold text-[#2b1409]">Add Menu Item</Text>
+                </View>
                 <Pressable onPress={onClose} hitSlop={8}>
-                  <Ionicons name="close" size={20} color={colors.brand[500]} />
+                  <Ionicons name="close" size={20} color="#8c634d" />
                 </Pressable>
               </View>
-              <ErrorBanner message={formError} />
+              <View className="p-5 gap-3">
+                <ErrorBanner message={formError} />
 
               <Controller
                 control={control}
@@ -106,22 +114,37 @@ export function AddMenuItemCard({ visible, categories, onClose, onCreated }) {
                 />
                 <Controller
                   control={control}
-                  name="prepTimeMinutes"
+                  name="parcelCharge"
                   render={({ field: { value, onChange, onBlur } }) => (
                     <TextField
-                      label="Prep Time (min)"
+                      label="Parcel Charge (₹)"
+                      placeholder="0"
                       value={String(value)}
                       onChangeText={onChange}
                       onBlur={onBlur}
-                      keyboardType="number-pad"
+                      error={errors.parcelCharge?.message}
+                      keyboardType="decimal-pad"
                       className="flex-1"
                     />
                   )}
                 />
               </View>
+              <Controller
+                control={control}
+                name="prepTimeMinutes"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <TextField
+                    label="Prep Time (min)"
+                    value={String(value)}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    keyboardType="number-pad"
+                  />
+                )}
+              />
 
               <View>
-                <Text className="text-sm font-medium text-brand-700 mb-1.5">Categories</Text>
+                <Text className="text-xs font-bold uppercase tracking-wider text-[#7a533e] mb-1.5">Categories</Text>
                 <View className="flex-row flex-wrap gap-2">
                   {categories.map((category) => {
                     const isSelected = categoryIds.includes(category._id);
@@ -135,18 +158,18 @@ export function AddMenuItemCard({ visible, categories, onClose, onCreated }) {
                             setValue("categoryIds", [...categoryIds, category._id]);
                           }
                         }}
-                        className={`px-3.5 py-2 rounded-lg border ${
-                          isSelected ? "bg-primary-700 border-primary-700" : "bg-white border-brand-300"
+                        className={`px-3.5 py-2 rounded-xl border ${
+                          isSelected ? "bg-[#e86f1f] border-[#e86f1f]" : "bg-[#fff9f3] border-[#f0d9c5]"
                         }`}
                       >
-                        <Text className={`text-sm font-medium ${isSelected ? "text-white" : "text-brand-700"}`}>
+                        <Text className={`text-sm font-semibold ${isSelected ? "text-white" : "text-[#7a533e]"}`}>
                           {category.name}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
-                {errors.categoryIds ? <Text className="text-xs text-danger-600 mt-1">{errors.categoryIds.message}</Text> : null}
+                {errors.categoryIds ? <Text className="text-xs font-medium text-[#c43a3a] mt-1">{errors.categoryIds.message}</Text> : null}
               </View>
 
               <ToggleRow label="Bestseller" value={isBestseller} onChange={setIsBestseller} />
@@ -155,6 +178,7 @@ export function AddMenuItemCard({ visible, categories, onClose, onCreated }) {
               <View className="flex-row gap-3 mt-2">
                 <Button label="Cancel" variant="outline" className="flex-1" onPress={onClose} />
                 <Button label="Save" className="flex-1" onPress={handleSubmit(onSubmit)} loading={isSubmitting} />
+              </View>
               </View>
             </Card>
           </ScrollView>
@@ -167,12 +191,12 @@ export function AddMenuItemCard({ visible, categories, onClose, onCreated }) {
 export function ToggleRow({ label, value, onChange }) {
   return (
     <View className="flex-row items-center justify-between py-1">
-      <Text className="text-sm font-medium text-brand-700">{label}</Text>
+      <Text className="text-sm font-semibold text-[#2b1409]">{label}</Text>
       <Switch
         value={value}
         onValueChange={onChange}
-        trackColor={{ false: colors.brand[200], true: colors.primary[300] }}
-        thumbColor={value ? colors.primary[600] : colors.white}
+        trackColor={{ false: "#e6d2c0", true: "#f5a96b" }}
+        thumbColor={value ? "#e86f1f" : "#ffffff"}
       />
     </View>
   );

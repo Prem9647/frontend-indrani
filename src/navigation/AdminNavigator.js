@@ -3,7 +3,6 @@ import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { buildTabScreenOptions } from "./tabScreenOptions";
 import { AdminShell, WIDE_BREAKPOINT } from "./AdminShell";
 import { AdminDashboardScreen } from "../screens/admin/AdminDashboardScreen";
-import { AdminCustomersStack } from "./AdminCustomersStack";
 import { AdminUsersStack } from "./AdminUsersStack";
 import { AdminTablesStack } from "./AdminTablesStack";
 import { AdminMenuStack } from "./AdminMenuStack";
@@ -13,7 +12,6 @@ const Tab = createBottomTabNavigator();
 
 const ICONS = {
   Dashboard: "grid-outline",
-  Customers: "people-circle-outline",
   Users: "people-outline",
   Tables: "restaurant-outline",
   Menu: "book-outline",
@@ -45,10 +43,7 @@ export function AdminNavigator() {
 
   return (
     <Tab.Navigator
-      screenOptions={(props) => ({
-        ...buildTabScreenOptions(ICONS)(props),
-        tabBarStyle: isWide ? { display: "none" } : undefined,
-      })}
+      screenOptions={buildTabScreenOptions(ICONS, isWide)}
     >
       <Tab.Screen
         name="Dashboard"
@@ -56,11 +51,14 @@ export function AdminNavigator() {
         options={isWide ? { headerShown: false } : undefined}
       />
       {/* headerShown: false — each nested stack manages its own header/back nav */}
-      <Tab.Screen name="Customers" component={AdminCustomersStack} options={{ headerShown: false }} />
       <Tab.Screen name="Users" component={AdminUsersStack} options={{ headerShown: false }} />
       <Tab.Screen name="Tables" component={AdminTablesStack} options={{ headerShown: false }} />
       <Tab.Screen name="Menu" component={AdminMenuStack} options={{ headerShown: false }} />
-      <Tab.Screen name="Analytics" component={AnalyticsWithShell} options={{ headerShown: false }} />
+      <Tab.Screen
+        name="Analytics"
+        component={AnalyticsWithShell}
+        options={isWide ? { headerShown: false } : undefined}
+      />
     </Tab.Navigator>
   );
 }

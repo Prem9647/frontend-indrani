@@ -12,7 +12,7 @@ const updateInfoSchema = z.object({
   name: z.string().min(1, "Name is required"),
   email: z.string().email("Enter a valid email"),
   phone: z.string().min(6, "Enter a valid phone number"),
-  role: z.enum(["manager", "waiter"]),
+  role: z.enum(["admin", "manager", "waiter"]),
 });
 
 // Modal dialog card for editing a user — shared by UsersListScreen (row's
@@ -52,11 +52,15 @@ export function EditUserCard({ user, visible, onClose, onUpdated }) {
   }, [visible, user, reset]);
 
   if (!user) return null;
+  const isAdmin = user.role === "admin";
 
   async function onSubmit(values) {
     setFormError(null);
     try {
-      const { data } = await usersApi.update(user.id, values);
+      const payload = isAdmin
+        ? { name: values.name, email: values.email, phone: values.phone }
+        : values;
+      const { data } = await usersApi.update(user.id, payload);
       onUpdated(data);
     } catch (err) {
       setFormError(err.message);
@@ -97,17 +101,23 @@ export function EditUserCard({ user, visible, onClose, onUpdated }) {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable className="flex-1 bg-black/40 items-center justify-center p-4" onPress={onClose}>
+      <Pressable className="flex-1 items-center justify-center p-4" style={{ backgroundColor: "rgba(43, 20, 9, 0.55)" }} onPress={onClose}>
         <Pressable onPress={(e) => e.stopPropagation()} className="w-full max-w-[440px]" style={{ maxHeight: "90%" }}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Card className="gap-3 mb-4">
-              <View className="flex-row items-center justify-between mb-1">
-                <Text className="text-lg font-semibold text-brand-900">Edit User</Text>
+            <Card className="!p-0 rounded-2xl overflow-hidden border-[#f0d9c5] mb-4">
+              <View className="flex-row items-center justify-between px-5 py-4 border-b border-[#f2e2d4] bg-[#fff9f3]">
+                <View className="flex-row items-center gap-2.5">
+                  <View className="w-8 h-8 rounded-full items-center justify-center" style={{ backgroundColor: "#fde9d7" }}>
+                    <Ionicons name="create-outline" size={16} color="#e86f1f" />
+                  </View>
+                  <Text className="text-lg font-extrabold text-[#2b1409]">Edit User</Text>
+                </View>
                 <Pressable onPress={onClose} hitSlop={8}>
-                  <Ionicons name="close" size={20} color={colors.brand[500]} />
+                  <Ionicons name="close" size={20} color="#8c634d" />
                 </Pressable>
               </View>
-              <ErrorBanner message={formError} />
+              <View className="p-5 gap-3">
+                <ErrorBanner message={formError} />
 
               <Controller
                 control={control}
@@ -151,50 +161,55 @@ export function EditUserCard({ user, visible, onClose, onUpdated }) {
                 )}
               />
 
-              <View>
-                <Text className="text-sm font-medium text-brand-700 mb-1.5">Role</Text>
-                <View className="flex-row gap-2">
-                  {["waiter", "manager"].map((option) => (
-                    <Pressable
-                      key={option}
-                      onPress={() => setValue("role", option)}
-                      className={`px-4 py-2 rounded-lg border ${
-                        role === option ? "bg-primary-700 border-primary-700" : "bg-white border-brand-300"
-                      }`}
-                    >
-                      <Text
-                        className={`text-sm font-medium capitalize ${
-                          role === option ? "text-white" : "text-brand-700"
+              {isAdmin ? null : (
+                <View>
+                  <Text className="text-xs font-bold uppercase tracking-wider text-[#7a533e] mb-1.5">Role</Text>
+                  <View className="flex-row gap-2">
+                    {["waiter", "manager"].map((option) => (
+                      <Pressable
+                        key={option}
+                        onPress={() => setValue("role", option)}
+                        className={`px-4 py-2 rounded-xl border ${
+                          role === option ? "bg-[#e86f1f] border-[#e86f1f]" : "bg-[#fff9f3] border-[#f0d9c5]"
                         }`}
                       >
-                        {option}
-                      </Text>
-                    </Pressable>
-                  ))}
+                        <Text
+                          className={`text-sm font-semibold capitalize ${
+                            role === option ? "text-white" : "text-[#7a533e]"
+                          }`}
+                        >
+                          {option}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
                 </View>
-              </View>
+              )}
 
               <Button label="Update Information" onPress={handleSubmit(onSubmit)} loading={isSubmitting} />
-            </Card>
-
-            <Card className="gap-3 mb-4">
-              <View className="flex-row items-center justify-between">
-                <Text className="text-base font-semibold text-brand-900">Account Status</Text>
-                <Badge label={isActive ? "Active" : "Inactive"} tone={isActive ? "success" : "danger"} />
               </View>
-              <ErrorBanner message={statusError} />
-              <Button
-                label={isActive ? "Deactivate" : "Activate"}
-                variant={isActive ? "danger" : "primary"}
-                onPress={toggleActive}
-                loading={statusSubmitting}
-              />
             </Card>
 
-            <Card className="gap-3">
-              <Text className="text-base font-semibold text-brand-900">Reset Password</Text>
+            {isAdmin ? null : (
+              <Card className="gap-3 mb-4 rounded-2xl border-[#f0d9c5]">
+                <View className="flex-row items-center justify-between">
+                  <Text className="text-base font-bold text-[#2b1409]">Account Status</Text>
+                  <Badge label={isActive ? "Active" : "Inactive"} tone={isActive ? "success" : "danger"} />
+                </View>
+                <ErrorBanner message={statusError} />
+                <Button
+                  label={isActive ? "Deactivate" : "Activate"}
+                  variant={isActive ? "danger" : "primary"}
+                  onPress={toggleActive}
+                  loading={statusSubmitting}
+                />
+              </Card>
+            )}
+
+            <Card className="gap-3 rounded-2xl border-[#f0d9c5]">
+              <Text className="text-base font-bold text-[#2b1409]">Reset Password</Text>
               <ErrorBanner message={resetError} />
-              {resetDone ? <Text className="text-sm text-success-700">Password reset successfully.</Text> : null}
+              {resetDone ? <Text className="text-sm font-medium text-success-700">Password reset successfully.</Text> : null}
               <TextField
                 label="New password"
                 value={newPassword}

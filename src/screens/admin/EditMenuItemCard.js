@@ -13,6 +13,7 @@ const editMenuItemSchema = z.object({
   name: z.string().min(1, "Item name is required"),
   description: z.string().optional(),
   price: z.coerce.number({ invalid_type_error: "Enter a price" }).nonnegative(),
+  parcelCharge: z.coerce.number({ invalid_type_error: "Enter a parcel charge" }).nonnegative().optional(),
   prepTimeMinutes: z.coerce.number().nonnegative().optional(),
   categoryIds: z.array(z.string()).min(1, "Choose at least one category"),
 });
@@ -34,7 +35,7 @@ export function EditMenuItemCard({ item, categories, visible, onClose, onUpdated
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: zodResolver(editMenuItemSchema),
-    defaultValues: { name: "", description: "", price: "", prepTimeMinutes: "", categoryIds: [] },
+    defaultValues: { name: "", description: "", price: "", parcelCharge: "", prepTimeMinutes: "", categoryIds: [] },
   });
   const categoryIds = watch("categoryIds");
 
@@ -48,6 +49,7 @@ export function EditMenuItemCard({ item, categories, visible, onClose, onUpdated
         name: item.name,
         description: item.description ?? "",
         price: String(item.price),
+        parcelCharge: item.parcelCharge ? String(item.parcelCharge) : "",
         prepTimeMinutes: item.prepTimeMinutes ? String(item.prepTimeMinutes) : "",
         categoryId: undefined,
         categoryIds: item.categoryIds ?? (item.categoryId ? [item.categoryId] : []),
@@ -62,6 +64,7 @@ export function EditMenuItemCard({ item, categories, visible, onClose, onUpdated
     try {
       const { data } = await menuItemsApi.update(item._id, {
         ...values,
+        parcelCharge: values.parcelCharge ? Number(values.parcelCharge) : 0,
         prepTimeMinutes: values.prepTimeMinutes || undefined,
         isAvailable,
         isBestseller,
@@ -75,17 +78,23 @@ export function EditMenuItemCard({ item, categories, visible, onClose, onUpdated
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable className="flex-1 bg-black/40 items-center justify-center p-4" onPress={onClose}>
+      <Pressable className="flex-1 items-center justify-center p-4" style={{ backgroundColor: "rgba(43, 20, 9, 0.55)" }} onPress={onClose}>
         <Pressable onPress={(e) => e.stopPropagation()} className="w-full max-w-[460px]" style={{ maxHeight: "90%" }}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Card className="gap-3 mb-4">
-              <View className="flex-row items-center justify-between mb-1">
-                <Text className="text-lg font-semibold text-brand-900">Edit Menu Item</Text>
+            <Card className="!p-0 rounded-2xl overflow-hidden border-[#f0d9c5] mb-4">
+              <View className="flex-row items-center justify-between px-5 py-4 border-b border-[#f2e2d4] bg-[#fff9f3]">
+                <View className="flex-row items-center gap-2.5">
+                  <View className="w-8 h-8 rounded-full items-center justify-center" style={{ backgroundColor: "#fde9d7" }}>
+                    <Ionicons name="create-outline" size={16} color="#e86f1f" />
+                  </View>
+                  <Text className="text-lg font-extrabold text-[#2b1409]">Edit Menu Item</Text>
+                </View>
                 <Pressable onPress={onClose} hitSlop={8}>
-                  <Ionicons name="close" size={20} color={colors.brand[500]} />
+                  <Ionicons name="close" size={20} color="#8c634d" />
                 </Pressable>
               </View>
-              <ErrorBanner message={formError} />
+              <View className="p-5 gap-3">
+                <ErrorBanner message={formError} />
 
               <Controller
                 control={control}
@@ -119,22 +128,37 @@ export function EditMenuItemCard({ item, categories, visible, onClose, onUpdated
                 />
                 <Controller
                   control={control}
-                  name="prepTimeMinutes"
+                  name="parcelCharge"
                   render={({ field: { value, onChange, onBlur } }) => (
                     <TextField
-                      label="Prep Time (min)"
+                      label="Parcel Charge (₹)"
+                      placeholder="0"
                       value={String(value)}
                       onChangeText={onChange}
                       onBlur={onBlur}
-                      keyboardType="number-pad"
+                      error={errors.parcelCharge?.message}
+                      keyboardType="decimal-pad"
                       className="flex-1"
                     />
                   )}
                 />
               </View>
+              <Controller
+                control={control}
+                name="prepTimeMinutes"
+                render={({ field: { value, onChange, onBlur } }) => (
+                  <TextField
+                    label="Prep Time (min)"
+                    value={String(value)}
+                    onChangeText={onChange}
+                    onBlur={onBlur}
+                    keyboardType="number-pad"
+                  />
+                )}
+              />
 
               <View>
-                <Text className="text-sm font-medium text-brand-700 mb-1.5">Categories</Text>
+                <Text className="text-xs font-bold uppercase tracking-wider text-[#7a533e] mb-1.5">Categories</Text>
                 <View className="flex-row flex-wrap gap-2">
                   {categories.map((category) => {
                     const isSelected = categoryIds.includes(category._id);
@@ -148,18 +172,18 @@ export function EditMenuItemCard({ item, categories, visible, onClose, onUpdated
                             setValue("categoryIds", [...categoryIds, category._id]);
                           }
                         }}
-                        className={`px-3.5 py-2 rounded-lg border ${
-                          isSelected ? "bg-primary-700 border-primary-700" : "bg-white border-brand-300"
+                        className={`px-3.5 py-2 rounded-xl border ${
+                          isSelected ? "bg-[#e86f1f] border-[#e86f1f]" : "bg-[#fff9f3] border-[#f0d9c5]"
                         }`}
                       >
-                        <Text className={`text-sm font-medium ${isSelected ? "text-white" : "text-brand-700"}`}>
+                        <Text className={`text-sm font-semibold ${isSelected ? "text-white" : "text-[#7a533e]"}`}>
                           {category.name}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
-                {errors.categoryIds ? <Text className="text-xs text-danger-600 mt-1">{errors.categoryIds.message}</Text> : null}
+                {errors.categoryIds ? <Text className="text-xs font-medium text-[#c43a3a] mt-1">{errors.categoryIds.message}</Text> : null}
               </View>
 
               <ToggleRow label="Available (In Stock)" value={isAvailable} onChange={setIsAvailable} />
@@ -167,6 +191,7 @@ export function EditMenuItemCard({ item, categories, visible, onClose, onUpdated
               <ToggleRow label="Vegetarian" value={isVegetarian} onChange={setIsVegetarian} />
 
               <Button label="Save Changes" onPress={handleSubmit(onSubmit)} loading={isSubmitting} />
+              </View>
             </Card>
           </ScrollView>
         </Pressable>

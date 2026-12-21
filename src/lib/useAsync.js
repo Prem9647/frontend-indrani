@@ -26,5 +26,5 @@ export function useAsync(fetcher, deps = []) {
     run();
   }, [run]);
 
-  return { data, error, loading, refetch: run };
+  return { data, setData, error, loading, refetch: run };
 }

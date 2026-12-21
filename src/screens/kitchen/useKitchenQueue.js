@@ -2,9 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { SOCKET_URL } from "../../lib/env";
 import { kitchenApi } from "../../api/kitchen.api";
-import { announceKitchenOrder } from "../../lib/kitchenAudio";
+import { announceKitchenOrder, announceKitchenCancellation } from "../../lib/kitchenAudio";
 
-// (No automatic removal of entire orders so cancelled items remain visible)
+function removeOrder(list, orderId) {
+  return list.filter((order) => order.orderId !== orderId);
+}
+
 function upsert(list, payload) {
   const withoutExisting = list.filter((order) => order.orderId !== payload.orderId);
   return [...withoutExisting, payload].sort(
@@ -68,13 +71,21 @@ export function useKitchenQueue() {
     socket.on("order:updated", (payload) => {
       const existingOrder = ordersRef.current.find((o) => o.orderId === payload.orderId);
       if (existingOrder) {
-        // Find only newly added items or items whose quantity increased
+        // Find newly added/increased items AND newly cancelled items
         const oldItemsMap = new Map((existingOrder.items || []).map((i) => [i.itemId || i._id, i]));
         const newOrAddedItems = [];
+        const newlyCancelledItems = [];
 
         for (const item of payload.items || []) {
-          if (item.status === "cancelled") continue;
           const oldItem = oldItemsMap.get(item.itemId || item._id);
+          if (item.status === "cancelled") {
+            // Detect both full cancellation (old active -> cancelled) and partial
+            // cancellation (new cancelled OrderItem row inserted for cancelled qty).
+            if (!oldItem || oldItem.status !== "cancelled") {
+              newlyCancelledItems.push(item);
+            }
+            continue;
+          }
           if (!oldItem) {
             newOrAddedItems.push(item);
           } else if (item.quantity > oldItem.quantity) {
@@ -85,7 +96,9 @@ export function useKitchenQueue() {
           }
         }
 
-        if (newOrAddedItems.length > 0) {
+        if (newlyCancelledItems.length > 0) {
+          announceKitchenCancellation({ ...payload, items: newlyCancelledItems });
+        } else if (newOrAddedItems.length > 0) {
           announceKitchenOrder({ ...payload, items: newOrAddedItems }, true);
         }
       } else {
@@ -97,6 +110,10 @@ export function useKitchenQueue() {
 
     socket.on("order:item-delivered", ({ orderId, itemId }) => {
       setOrders((prev) => markItemDelivered(prev, orderId, itemId));
+    });
+
+    socket.on("order:delivered", ({ orderId }) => {
+      setOrders((prev) => removeOrder(prev, orderId));
     });
 
     return () => {

@@ -5,22 +5,22 @@ import { colors } from "../../theme/colors";
 // every combination regardless of which variant a screen actually uses.
 const VARIANTS = {
   primary: {
-    container: "bg-primary-700 active:bg-primary-800",
+    container: "bg-[#e86f1f] active:bg-[#c75410]",
     text: "text-white",
     spinner: colors.white,
   },
   secondary: {
-    container: "bg-secondary-700 active:bg-secondary-800",
+    container: "bg-[#3b1c0e] active:bg-[#2b1409]",
     text: "text-white",
     spinner: colors.white,
   },
   outline: {
-    container: "bg-white border border-brand-300 active:bg-brand-50",
-    text: "text-brand-800",
-    spinner: colors.brand[700],
+    container: "bg-[#fff9f3] border border-[#f0d9c5] active:bg-[#fde9d7]",
+    text: "text-[#2b1409]",
+    spinner: "#2b1409",
   },
   danger: {
-    container: "bg-danger-600 active:bg-danger-700",
+    container: "bg-[#c43a3a] active:bg-[#9c1616]",
     text: "text-white",
     spinner: colors.white,
   },
@@ -41,14 +41,14 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={isDisabled}
-      className={`flex-row items-center justify-center rounded-lg px-4 py-3 ${styles.container} ${
+      className={`flex-row items-center justify-center rounded-xl px-4 py-3 ${styles.container} ${
         isDisabled ? "opacity-50" : ""
       } ${className}`}
     >
       {loading ? (
         <ActivityIndicator size="small" color={styles.spinner} />
       ) : (
-        <Text className={`text-base font-semibold ${styles.text}`}>{label}</Text>
+        <Text className={`text-base font-bold ${styles.text}`}>{label}</Text>
       )}
     </Pressable>
   );

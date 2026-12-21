@@ -10,8 +10,8 @@ export function PageHeader({ title, subtitle, left, right, badge }) {
   const isWide = width >= WIDE_BREAKPOINT;
 
   return (
-    <View className={`flex-row items-center justify-between ${isWide ? "mb-5" : "flex-wrap gap-y-2 mb-3"}`}>
-      <View className="flex-row items-center flex-1 pr-3">
+    <View className={`flex-row items-center justify-between ${isWide ? "mb-5" : "flex-wrap gap-2 mb-3"}`}>
+      <View className="flex-row items-center flex-1 min-w-[160px] pr-2">
         {left ? <View className="mr-3">{left}</View> : null}
         <View className="flex-1">
           <View className="flex-row items-center gap-2.5 flex-wrap">
@@ -31,7 +31,7 @@ export function PageHeader({ title, subtitle, left, right, badge }) {
           ) : null}
         </View>
       </View>
-      {right ? <View>{right}</View> : null}
+      {right ? <View className={isWide ? undefined : "max-w-full"}>{right}</View> : null}
     </View>
   );
 }

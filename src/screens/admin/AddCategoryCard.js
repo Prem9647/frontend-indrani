@@ -40,33 +40,40 @@ export function AddCategoryCard({ visible, onClose, onCreated }) {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable className="flex-1 bg-black/40 items-center justify-center p-4" onPress={onClose}>
+      <Pressable className="flex-1 items-center justify-center p-4" style={{ backgroundColor: "rgba(43, 20, 9, 0.55)" }} onPress={onClose}>
         <Pressable onPress={(e) => e.stopPropagation()} className="w-full max-w-[420px]">
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Card className="gap-3">
-              <View className="flex-row items-center justify-between mb-1">
-                <Text className="text-lg font-semibold text-brand-900">Add Category</Text>
+            <Card className="!p-0 rounded-2xl overflow-hidden border-[#f0d9c5]">
+              <View className="flex-row items-center justify-between px-5 py-4 border-b border-[#f2e2d4] bg-[#fff9f3]">
+                <View className="flex-row items-center gap-2.5">
+                  <View className="w-8 h-8 rounded-full items-center justify-center" style={{ backgroundColor: "#fde9d7" }}>
+                    <Ionicons name="albums-outline" size={16} color="#e86f1f" />
+                  </View>
+                  <Text className="text-lg font-extrabold text-[#2b1409]">Add Category</Text>
+                </View>
                 <Pressable onPress={onClose} hitSlop={8}>
-                  <Ionicons name="close" size={20} color={colors.brand[500]} />
+                  <Ionicons name="close" size={20} color="#8c634d" />
                 </Pressable>
               </View>
-              <ErrorBanner message={formError} />
-              <Controller
-                control={control}
-                name="name"
-                render={({ field: { value, onChange, onBlur } }) => (
-                  <TextField
-                    label="Category Name"
-                    value={value}
-                    onChangeText={onChange}
-                    onBlur={onBlur}
-                    error={errors.name?.message}
-                  />
-                )}
-              />
-              <View className="flex-row gap-3 mt-2">
-                <Button label="Cancel" variant="outline" className="flex-1" onPress={onClose} />
-                <Button label="Save" className="flex-1" onPress={handleSubmit(onSubmit)} loading={isSubmitting} />
+              <View className="p-5 gap-3">
+                <ErrorBanner message={formError} />
+                <Controller
+                  control={control}
+                  name="name"
+                  render={({ field: { value, onChange, onBlur } }) => (
+                    <TextField
+                      label="Category Name"
+                      value={value}
+                      onChangeText={onChange}
+                      onBlur={onBlur}
+                      error={errors.name?.message}
+                    />
+                  )}
+                />
+                <View className="flex-row gap-3 mt-2">
+                  <Button label="Cancel" variant="outline" className="flex-1" onPress={onClose} />
+                  <Button label="Save" className="flex-1" onPress={handleSubmit(onSubmit)} loading={isSubmitting} />
+                </View>
               </View>
             </Card>
           </ScrollView>

@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useMemo } from "react";
-import { View, Text, Pressable, Alert, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, useWindowDimensions } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { io } from "socket.io-client";
-import { Screen, PageHeader, Card, Badge, LoadingIndicator, ErrorBanner } from "../../components/ui";
+import Svg, { Path } from "react-native-svg";
+import { Screen, Card, Badge, LoadingIndicator, ErrorBanner, toast } from "../../components/ui";
 import { useAuthStore } from "../../stores/authStore";
 import { useAsync } from "../../lib/useAsync";
 import { SOCKET_URL } from "../../lib/env";
 import { tablesApi } from "../../api/tables.api";
 import { ordersApi } from "../../api/orders.api";
 import { menuItemsApi } from "../../api/menuItems.api";
-import { getTableStatusMeta } from "../../theme/status";
 import { colors } from "../../theme/colors";
 import { WIDE_BREAKPOINT } from "../../navigation/AdminShell";
 import { useReadyToDeliverItems } from "./useReadyToDeliverItems";
@@ -46,11 +46,12 @@ function getWaitMeta(orderedAt) {
 
 // Floor Overview — a floor-wide snapshot (all active orders/tables, not just
 // this waiter's own), matching the "Floor Overview" framing of the design.
-export function WaiterDashboardScreen({ navigation }) {
+export function WaiterDashboardScreen() {
   const user = useAuthStore((s) => s.user);
   const token = useAuthStore((s) => s.token);
   const { width } = useWindowDimensions();
   const isWide = width >= WIDE_BREAKPOINT;
+  const isMobile = width < 640;
 
   const { data, loading, error, refetch } = useAsync(async () => {
     const [tables, orders, menuItems] = await Promise.all([
@@ -67,10 +68,7 @@ export function WaiterDashboardScreen({ navigation }) {
     }, [refetch])
   );
 
-  // Keeps "Real-time Floor Map" honest: without this, a table freed by the
-  // manager generating a bill (see order.service.js's generateBill) only
-  // shows up here after the waiter navigates away and back — same event set
-  // WaiterTablesScreen.js listens for.
+  // Keeps live counts accurate when tables/orders change from other devices.
   useEffect(() => {
     if (!token) return undefined;
     const socket = io(SOCKET_URL, { auth: { channel: "dashboard", token } });
@@ -107,122 +105,183 @@ export function WaiterDashboardScreen({ navigation }) {
   async function handleDeliver(row) {
     try {
       await deliverItem(row);
+      toast.success("Item Delivered", row.itemName ? `${row.itemName} marked delivered.` : "Marked delivered.");
     } catch (err) {
-      Alert.alert("Couldn't deliver item", err.message);
+      toast.error("Couldn't Deliver Item", err.message);
     }
   }
 
   if (loading) {
     return (
-      <Screen>
+      <Screen className="bg-[#fdf4eb]">
         <LoadingIndicator />
       </Screen>
     );
   }
   if (error) {
     return (
-      <Screen>
+      <Screen className="bg-[#fdf4eb]">
         <ErrorBanner message={error} />
       </Screen>
     );
   }
 
+  const greetingTime = new Date().getHours() < 12 ? "morning" : "afternoon";
+
   return (
-    <Screen>
-      <PageHeader
-        title="Waiter"
-        right={
+    <Screen className="bg-[#fdf4eb]">
+      {/* Hero Header Banner */}
+      <View
+        className="rounded-2xl overflow-hidden mb-5 px-5 py-4 relative"
+        style={{
+          backgroundColor: "#fff9f3",
+          borderWidth: 1,
+          borderColor: "#f0d9c5",
+        }}
+      >
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: isMobile ? 140 : 260, opacity: 0.9 }}
+        >
+          <Svg width="100%" height="100%" viewBox="0 0 260 96" preserveAspectRatio="none">
+            <Path d="M40 0 C95 38, 165 74, 260 24 L260 96 L0 96 C80 86, 130 52, 40 0 Z" fill="#fae5d2" />
+            <Path d="M110 0 C165 42, 210 58, 260 16 L260 96 L100 96 C168 78, 190 42, 110 0 Z" fill="#e86f1f" opacity={0.2} />
+          </Svg>
+        </View>
+        <View className="flex-row items-center justify-between gap-3" style={{ zIndex: 2 }}>
+          <View className="flex-1 min-w-[160px]">
+            <Text className={`${isMobile ? "text-xl" : "text-2xl"} font-extrabold`} style={{ color: "#2b1409" }}>
+              Waiter Overview
+            </Text>
+            <Text className="text-sm mt-1" style={{ color: "#7a533e" }}>
+              Hello, {user?.name?.split(" ")[0] ?? "there"}. You have {stats.activeOrders} active order
+              {stats.activeOrders === 1 ? "" : "s"}.
+            </Text>
+          </View>
           <View
-            className={`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full ${
-              deliveryConnected ? "bg-success-100" : "bg-brand-100"
-            }`}
+            className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full"
+            style={{
+              backgroundColor: deliveryConnected ? "#d1fae5" : "#f7e6d7",
+            }}
           >
-            <View className={`w-1.5 h-1.5 rounded-full ${deliveryConnected ? "bg-success-600" : "bg-brand-400"}`} />
-            <Text className={`text-xs font-bold ${deliveryConnected ? "text-success-700" : "text-brand-500"}`}>
+            <View
+              className="w-1.5 h-1.5 rounded-full"
+              style={{ backgroundColor: deliveryConnected ? colors.success[600] : "#8c634d" }}
+            />
+            <Text
+              className="text-xs font-bold"
+              style={{ color: deliveryConnected ? colors.success[700] : "#7a533e" }}
+            >
               {deliveryConnected ? "Live" : "Connecting…"}
             </Text>
           </View>
-        }
-      />
-      <Text className="text-sm text-brand-500 mb-5">
-        Good {new Date().getHours() < 12 ? "morning" : "afternoon"}, {user?.name?.split(" ")[0] ?? "there"}. You have{" "}
-        {stats.activeOrders} active order{stats.activeOrders === 1 ? "" : "s"}.
-      </Text>
+        </View>
+      </View>
 
       {/* Stat cards — desktop/tablet only. On phones the waiter only needs
           the Ready to Deliver queue front and center. */}
       {isWide ? (
         <View className="flex-row flex-wrap gap-3 mb-5">
-          <StatCard icon="flash-outline" label="Active Orders" value={stats.activeOrders} tone="primary" isWide={isWide} />
+          <StatCard icon="flash-outline" label="Active Orders" value={stats.activeOrders} tone="primary" />
           <StatCard
             icon="flame-outline"
             label="Preparing"
             value={stats.preparing}
             tone="secondary"
             sublabel="in Kitchen"
-            isWide={isWide}
           />
-          <StatCard icon="checkmark-circle-outline" label="Delivered" value={stats.deliveredToday} tone="success" isWide={isWide} />
-          <StatCard icon="checkmark-done-outline" label="Available Tables" value={stats.available} tone="success" isWide={isWide} />
-          <StatCard icon="people-outline" label="Occupied Tables" value={stats.occupied} tone="danger" isWide={isWide} />
+          <StatCard icon="checkmark-circle-outline" label="Delivered" value={stats.deliveredToday} tone="success" />
+          <StatCard icon="checkmark-done-outline" label="Available Tables" value={stats.available} tone="success" />
+          <StatCard icon="people-outline" label="Occupied Tables" value={stats.occupied} tone="danger" />
         </View>
       ) : null}
 
-      <View className="flex-row flex-wrap gap-5">
+      <View className={isWide ? "flex-row flex-wrap gap-5" : "gap-5"}>
         {/* Ready to Deliver Items */}
-        <View style={{ flexGrow: 2, flexShrink: 1, flexBasis: 480 }}>
-          <Card className="!p-0 overflow-hidden">
-            <View className="flex-row items-center justify-between px-5 py-3 border-b border-brand-100 flex-wrap gap-2">
-              <View className="flex-row items-center gap-2">
-                <Ionicons name="fast-food-outline" size={16} color={colors.primary[700]} />
-                <Text className="text-sm font-semibold text-brand-900">Ready to Deliver Items</Text>
+        <View style={isWide ? { flexGrow: 2, flexShrink: 1, flexBasis: 480 } : undefined}>
+          <Card className="!p-0 rounded-2xl overflow-hidden relative border-[#f0d9c5]">
+            <View
+              className="flex-row items-center justify-between px-5 py-3.5 border-b flex-wrap gap-2"
+              style={{ backgroundColor: "#fff9f3", borderBottomColor: "#f2e2d4" }}
+            >
+              <View className="flex-row items-center gap-2.5">
+                <View
+                  className="w-8 h-8 rounded-full items-center justify-center"
+                  style={{ backgroundColor: "#fde9d7" }}
+                >
+                  <Ionicons name="fast-food-outline" size={16} color="#e86f1f" />
+                </View>
+                <Text className="text-sm font-bold" style={{ color: "#2b1409" }}>
+                  Ready to Deliver Items
+                </Text>
               </View>
-              <Text className="text-xs text-brand-500">
-                {deliveryRows.length} item{deliveryRows.length === 1 ? "" : "s"} waiting
-              </Text>
+              <View className="px-2.5 py-1 rounded-full" style={{ backgroundColor: "#f7e6d7" }}>
+                <Text className="text-xs font-semibold" style={{ color: "#7a533e" }}>
+                  {deliveryRows.length} item{deliveryRows.length === 1 ? "" : "s"} waiting
+                </Text>
+              </View>
             </View>
 
             {deliveryLoading && deliveryRows.length === 0 ? (
               <LoadingIndicator />
             ) : deliveryRows.length === 0 ? (
-              <Text className="text-sm text-brand-500 p-5">All caught up — no items waiting to be delivered.</Text>
+              <View className="items-center justify-center py-8 px-5 relative">
+                <View
+                  pointerEvents="none"
+                  style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 50, opacity: 0.16 }}
+                >
+                  <Svg width="100%" height="100%" viewBox="0 0 600 50" preserveAspectRatio="none">
+                    <Path d="M0 30 C130 10, 250 45, 390 24 C490 10, 545 32, 600 18 L600 50 L0 50 Z" fill="#e86f1f" />
+                  </Svg>
+                </View>
+                <View
+                  className="w-12 h-12 rounded-full items-center justify-center mb-2.5"
+                  style={{ backgroundColor: "#fde9d7" }}
+                >
+                  <Ionicons name="checkmark-done-outline" size={22} color="#e86f1f" />
+                </View>
+                <Text className="text-sm font-bold" style={{ color: "#2b1409" }}>
+                  All caught up
+                </Text>
+                <Text className="text-xs mt-0.5 text-center" style={{ color: "#8c634d" }}>
+                  No items waiting to be delivered.
+                </Text>
+              </View>
             ) : (
               deliveryRows.map((row, index) => {
                 const waitMeta = getWaitMeta(row.orderedAt);
                 return (
-                  // Two flex-wrap rows instead of fixed pixel columns — a
-                  // strict Table/Customer/Item/Time/Action table doesn't fit
-                  // small phone widths, so each field wraps onto its own
-                  // line when there's no room, rather than truncating.
                   <View
                     key={row.key}
-                    className={`px-5 py-3 ${index > 0 ? "border-t border-brand-100" : ""}`}
+                    className={`px-5 py-3.5 ${index > 0 ? "border-t" : ""}`}
+                    style={index > 0 ? { borderTopColor: "#f2e2d4" } : undefined}
                   >
                     <View className="flex-row items-center justify-between flex-wrap gap-2">
                       <View className="flex-row items-center gap-1.5 flex-1 pr-2 flex-wrap">
                         <View className={`w-1.5 h-1.5 rounded-full ${WAIT_DOT_CLASS[waitMeta.tone]}`} />
-                        <Text className="text-sm font-bold text-primary-700">
-                          {row.tableNumber === "parcel" ? "Parcel" : `T-${row.tableNumber ?? "—"}`}
+                        <Text className="text-sm font-bold" style={{ color: "#c75410" }}>
+                          {row.tableNumber === "parcel" ? "Parcel" : (row.tableNumber ?? "—")}
                         </Text>
-                        <Text className="text-sm text-brand-900 flex-shrink" numberOfLines={1}>
+                        <Text className="text-sm font-medium flex-shrink" style={{ color: "#2b1409" }} numberOfLines={1}>
                           {row.customerName ?? "—"}
                           {row.seatNumber ? ` (Seat ${row.seatNumber})` : ""}
                         </Text>
                       </View>
                       <Pressable
                         onPress={() => handleDeliver(row)}
-                        className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary-700 active:bg-primary-800"
+                        className="flex-row items-center gap-1.5 px-3.5 py-1.5 rounded-xl active:opacity-90"
+                        style={{ backgroundColor: "#e86f1f" }}
                       >
-                        <Ionicons name="checkmark-done-outline" size={13} color="#fff" />
-                        <Text className="text-xs font-semibold text-white">Deliver</Text>
+                        <Ionicons name="checkmark-done-outline" size={14} color="#fff" />
+                        <Text className="text-xs font-bold text-white">Deliver</Text>
                       </Pressable>
                     </View>
                     <View className="flex-row items-center justify-between flex-wrap gap-2 mt-1.5">
-                      <Text className="flex-1 pr-2 text-sm text-brand-700" numberOfLines={1}>
-                        {row.itemName ?? "Item"} <Text className="text-brand-500">×{row.quantity}</Text>
+                      <Text className="flex-1 pr-2 text-sm" style={{ color: "#5c4e49" }} numberOfLines={1}>
+                        {row.itemName ?? "Item"} <Text style={{ color: "#8c634d" }}>×{row.quantity}</Text>
                       </Text>
                       <View className="flex-row items-center gap-1.5">
-                        <Text className="text-xs text-brand-500">{formatOrderTime(row.orderedAt)}</Text>
+                        <Text className="text-xs" style={{ color: "#8c634d" }}>{formatOrderTime(row.orderedAt)}</Text>
                         <Badge label={waitMeta.label} tone={waitMeta.tone} />
                       </View>
                     </View>
@@ -233,117 +292,59 @@ export function WaiterDashboardScreen({ navigation }) {
           </Card>
         </View>
 
-        {/* Quick Actions — desktop/tablet only. */}
-        {isWide ? (
+        {/* Unavailable Items warning — desktop/tablet only. */}
+        {isWide && stats.unavailableItems > 0 ? (
           <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 260 }} className="gap-3">
-            <Pressable
-              onPress={() => navigation.navigate("Tables")}
-              className="flex-row items-center justify-between bg-primary-700 active:bg-primary-800 rounded-xl p-4"
-            >
-              <View>
-                <Text className="text-xs font-semibold text-primary-100 uppercase">Point of Sale</Text>
-                <Text className="text-base font-bold text-white mt-0.5">Create New Order</Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color="#fff" />
-            </Pressable>
-            <Pressable
-              onPress={() => navigation.navigate("Tables")}
-              className="flex-row items-center justify-between bg-white border border-brand-200 rounded-xl p-4"
-            >
-              <View>
-                <Text className="text-xs font-semibold text-brand-400 uppercase">Floor Management</Text>
-                <Text className="text-base font-bold text-brand-900 mt-0.5">View Tables</Text>
-              </View>
-              <Ionicons name="grid-outline" size={20} color={colors.brand[600]} />
-            </Pressable>
-
-            {stats.unavailableItems > 0 ? (
-              <View className="bg-warning-50 border border-warning-100 rounded-xl p-4">
-                <View className="flex-row items-center gap-2 mb-1">
+            <Card className="rounded-2xl p-4 border-[#f7d8b5] !bg-[#fffbeb]">
+              <View className="flex-row items-center gap-2.5 mb-1.5">
+                <View className="w-8 h-8 rounded-full items-center justify-center" style={{ backgroundColor: "#fef3c7" }}>
                   <Ionicons name="warning-outline" size={16} color={colors.warning[600]} />
-                  <Text className="text-sm font-semibold text-warning-700">Unavailable Items</Text>
                 </View>
-                <Text className="text-xs text-warning-700">
-                  {stats.unavailableItems} menu item{stats.unavailableItems === 1 ? " is" : "s are"} currently marked
-                  unavailable.
-                </Text>
+                <Text className="text-sm font-bold text-warning-700">Unavailable Items</Text>
               </View>
-            ) : null}
+              <Text className="text-xs text-warning-700">
+                {stats.unavailableItems} menu item{stats.unavailableItems === 1 ? " is" : "s are"} currently marked
+                unavailable.
+              </Text>
+            </Card>
           </View>
         ) : null}
       </View>
-
-      {/* Real-time floor map — desktop/tablet only. */}
-      {isWide ? (
-        <Card className="mt-5">
-          <View className="flex-row items-center justify-between mb-4 flex-wrap gap-2">
-            <Text className="text-sm font-semibold text-brand-900">Real-time Floor Map</Text>
-            <View className="flex-row items-center gap-4">
-              <View className="flex-row items-center gap-1.5">
-                <View className="w-2.5 h-2.5 rounded-full bg-success-500" />
-                <Text className="text-xs text-brand-500">Free</Text>
-              </View>
-              <View className="flex-row items-center gap-1.5">
-                <View className="w-2.5 h-2.5 rounded-full bg-primary-600" />
-                <Text className="text-xs text-brand-500">Occupied</Text>
-              </View>
-            </View>
-          </View>
-          <View className="flex-row flex-wrap gap-2.5">
-            {tables.map((table) => {
-              const isAvailable = table.status === "available";
-              const isOccupied = table.status === "occupied";
-              const meta = getTableStatusMeta(table.status);
-              return (
-                <Pressable
-                  key={table._id}
-                  disabled={!isAvailable && !isOccupied}
-                  onPress={() =>
-                    navigation.navigate("Tables", {
-                      screen: isAvailable ? "OrderDetail" : "TableOrders",
-                      params: { tableId: table._id, tableNumber: table.tableNumber, capacity: table.capacity },
-                    })
-                  }
-                  className="relative"
-                >
-                  <View
-                    className={`w-12 h-12 rounded-lg items-center justify-center ${isAvailable ? "bg-success-100" : ""}`}
-                    style={!isAvailable ? { backgroundColor: colors[meta.tone]?.[600] ?? colors.primary[600] } : undefined}
-                  >
-                    <Text className={`text-xs font-bold ${isAvailable ? "text-success-700" : "text-white"}`}>
-                      {table.tableNumber === "parcel" ? "Parcel" : table.tableNumber}
-                    </Text>
-                  </View>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Card>
-      ) : null}
     </Screen>
   );
 }
 
 const STAT_TONE = {
-  brand: { bg: "bg-brand-100", color: colors.brand[700] },
-  primary: { bg: "bg-primary-100", color: colors.primary[700] },
-  secondary: { bg: "bg-secondary-100", color: colors.secondary[700] },
-  success: { bg: "bg-success-100", color: colors.success[700] },
-  danger: { bg: "bg-danger-100", color: colors.danger[700] },
+  brand: { circleBg: "#4a2411", wave: "#8c5332" },
+  primary: { circleBg: "#e86f1f", wave: "#e86f1f" },
+  secondary: { circleBg: "#3b1c0e", wave: "#6e3b22" },
+  success: { circleBg: "#059669", wave: "#10b981" },
+  danger: { circleBg: "#c43a3a", wave: "#e86f1f" },
 };
 
-function StatCard({ icon, label, value, tone = "brand", sublabel, isWide }) {
+function StatCard({ icon, label, value, tone = "brand", sublabel }) {
   const t = STAT_TONE[tone] ?? STAT_TONE.brand;
   return (
-    <Card className="p-4" style={isWide ? { flexGrow: 1, minWidth: 150 } : { flexBasis: "48%", flexGrow: 0 }}>
-      <View className={`w-8 h-8 rounded-lg items-center justify-center mb-2 ${t.bg}`}>
-        <Ionicons name={icon} size={16} color={t.color} />
+    <Card className="flex-1 min-w-[150px] p-4 rounded-2xl relative overflow-hidden border-[#f0d9c5]">
+      <View
+        pointerEvents="none"
+        style={{ position: "absolute", right: 0, bottom: 0, width: 110, height: 46, opacity: 0.16 }}
+      >
+        <Svg width="100%" height="100%" viewBox="0 0 110 46" preserveAspectRatio="none">
+          <Path d="M0 40 C35 22, 70 42, 110 10 L110 46 L0 46 Z" fill={t.wave} />
+        </Svg>
       </View>
-      <Text className="text-xs font-semibold text-brand-500 uppercase mb-1">
+      <View
+        className="w-10 h-10 rounded-full items-center justify-center mb-3"
+        style={{ backgroundColor: t.circleBg, zIndex: 2 }}
+      >
+        <Ionicons name={icon} size={18} color="#ffffff" />
+      </View>
+      <Text className="text-xs font-medium mb-1" style={{ color: "#7a533e", zIndex: 2 }}>
         {label}
         {sublabel ? ` ${sublabel}` : ""}
       </Text>
-      <Text className="text-2xl font-bold" style={{ color: t.color }}>
+      <Text className="text-2xl font-extrabold" style={{ color: "#2b1409", zIndex: 2 }}>
         {value}
       </Text>
     </Card>

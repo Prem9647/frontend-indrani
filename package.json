@@ -2,6 +2,8 @@
   "name": "client",
   "version": "1.0.0",
   "main": "index.js",
+  "description": "Indrani Mess Desktop App",
+  "author": "Indrani Mess",
   "dependencies": {
     "@expo/metro-runtime": "~57.0.16",
     "@expo/vector-icons": "^15.0.2",
@@ -42,6 +44,22 @@
   },
   "private": true,
   "devDependencies": {
-    "babel-preset-expo": "~57.0.14"
+    "babel-preset-expo": "~57.0.14",
+    "electron": "^44.7.0",
+    "electron-builder": "^26.15.3"
+  },
+  "build": {
+    "extraMetadata": {
+      "main": "main.js"
+    },
+    "appId": "com.indhranimess.desktop",
+    "productName": "Indrani Mess",
+    "directories": {
+      "buildResources": "assets"
+    },
+    "win": {
+      "target": "nsis"
+    }
   }
+
 }

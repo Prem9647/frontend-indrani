@@ -18,11 +18,13 @@ export function WaiterShell({ activeRoute, navigation, children }) {
   if (!isWide) return children;
 
   return (
-    <View style={{ flex: 1, flexDirection: "column" }}>
+    <View style={{ flex: 1, flexDirection: "column", backgroundColor: "#2b1409" }}>
       <TopBar />
       <View style={{ flex: 1, flexDirection: "row" }}>
         <Sidebar routes={WAITER_ROUTES} activeRoute={activeRoute} navigation={navigation} />
-        <View style={{ flex: 1 }}>{children}</View>
+        <View style={{ flex: 1, borderTopLeftRadius: 24, overflow: "hidden", backgroundColor: "#fdf4eb" }}>
+          {children}
+        </View>
       </View>
     </View>
   );

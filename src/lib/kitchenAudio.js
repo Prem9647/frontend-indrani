@@ -137,30 +137,7 @@ export function speakTamilVoice(text) {
   }
 }
 
-/**
- * Announce incoming order with Chime + Tamil Voice
- */
-export function announceKitchenOrder(payload, isUpdate = false) {
-  if (!payload) return;
-
-  const isParcel = payload.tableNumber === "parcel" || payload.tableNumber === 0;
-  const tableText = isParcel ? "பார்சல்" : `டேபிள் ${String(payload.tableNumber ?? "").trim()}`;
-
-  // Create clean item summary
-  const items = Array.isArray(payload.items) ? payload.items.filter((i) => i.status !== "cancelled") : [];
-  if (items.length === 0) return;
-
-  const itemSummary = items.map((i) => `${i.quantity} ${i.name}`).join(", ");
-
-  let voiceText = "";
-  if (isUpdate) {
-    // When adding new item(s) to existing table:
-    voiceText = `${tableText}. ${itemSummary}.`;
-  } else {
-    // When an entirely new order is placed:
-    voiceText = `${tableText}. புதிய ஆர்டர். ${itemSummary}.`;
-  }
-
+function playChimeAndSpeak(voiceText) {
   unlockAudio();
   playKitchenChime();
 
@@ -168,6 +145,45 @@ export function announceKitchenOrder(payload, isUpdate = false) {
   setTimeout(() => {
     speakTamilVoice(voiceText);
   }, 450);
+}
+
+/**
+ * Announce incoming order with Chime + Tamil Voice
+ */
+export function announceKitchenOrder(payload, isUpdate = false) {
+  if (!payload) return;
+
+  const isParcel = payload.tableNumber === "parcel" || payload.tableNumber === 0;
+  const prefix = isParcel ? "பார்சல். " : "";
+
+  // Create clean item summary
+  const items = Array.isArray(payload.items) ? payload.items.filter((i) => i.status !== "cancelled") : [];
+  if (items.length === 0) return;
+
+  const itemSummary = items.map((i) => `${i.quantity} ${i.name}`).join(", ");
+  const voiceText = isUpdate
+    ? `${prefix}${itemSummary}.`
+    : `${prefix}புதிய ஆர்டர். ${itemSummary}.`;
+
+  playChimeAndSpeak(voiceText);
+}
+
+/**
+ * Announce cancelled item(s) with Chime + Tamil Voice
+ */
+export function announceKitchenCancellation(payload) {
+  if (!payload) return;
+
+  const isParcel = payload.tableNumber === "parcel" || payload.tableNumber === 0;
+  const prefix = isParcel ? "பார்சல். " : "";
+
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  if (items.length === 0) return;
+
+  const itemSummary = items.map((i) => `${i.quantity} ${i.name}`).join(", ");
+  const voiceText = `${prefix}கேன்சல். ${itemSummary}.`;
+
+  playChimeAndSpeak(voiceText);
 }
 
 export function testKitchenAudio() {

@@ -37,9 +37,17 @@ export const useAuthStore = create((set, get) => ({
       ]);
       set({ token, user, status: "authenticated", error: null });
     } catch (err) {
-      set({ status: "unauthenticated", error: err.message });
-      throw err;
+      const msg =
+        /invalid email or password/i.test(err?.message || "")
+          ? "Incorrect email or password"
+          : err?.message || "Incorrect email or password";
+      set({ status: "unauthenticated", error: msg });
+      throw new Error(msg);
     }
+  },
+
+  clearError() {
+    set({ error: null });
   },
 
   async logout() {

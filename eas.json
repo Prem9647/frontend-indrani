@@ -12,12 +12,20 @@
       "distribution": "internal",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://backend-indranimess.onrender.com/api",
+        "EXPO_PUBLIC_SOCKET_URL": "https://backend-indranimess.onrender.com/"
       }
     },
     "production": {
       "autoIncrement": true,
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://backend-indranimess.onrender.com/api",
+        "EXPO_PUBLIC_SOCKET_URL": "https://backend-indranimess.onrender.com/"
       }
     }
   },

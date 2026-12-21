@@ -3,9 +3,9 @@ import { View, Text } from "react-native";
 // Tone → full static class strings (not interpolated) so Tailwind's content
 // scanner picks every one up regardless of which tone is used at runtime.
 const TONE_STYLES = {
-  brand: { container: "bg-brand-100 border-brand-200", text: "text-brand-700" },
-  primary: { container: "bg-primary-100 border-primary-200", text: "text-primary-700" },
-  secondary: { container: "bg-secondary-100 border-secondary-200", text: "text-secondary-700" },
+  brand: { container: "bg-[#fdf4eb] border-[#f0d9c5]", text: "text-[#7a533e]" },
+  primary: { container: "bg-[#fde9d7] border-[#f5c299]", text: "text-[#c75410]" },
+  secondary: { container: "bg-[#efe4da] border-[#d9c1ad]", text: "text-[#3b1c0e]" },
   success: { container: "bg-success-100 border-success-100", text: "text-success-700" },
   warning: { container: "bg-warning-100 border-warning-100", text: "text-warning-700" },
   danger: { container: "bg-danger-100 border-danger-100", text: "text-danger-700" },

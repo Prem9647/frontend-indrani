@@ -10,7 +10,7 @@ export function Screen({ children, scroll = true, className = "" }) {
     : { style: { flex: 1 } };
 
   return (
-    <SafeAreaView className="flex-1 bg-brand-50" edges={["top", "left", "right"]}>
+    <SafeAreaView className="flex-1 bg-[#fdf4eb]" edges={["top", "left", "right"]}>
       <Container {...containerProps}>
         {/* flex-1 only when NOT scrolling — on a ScrollView child it forces
             content to the viewport's height instead of its natural (taller)

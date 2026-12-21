@@ -4,7 +4,6 @@ import { buildTabScreenOptions } from "./tabScreenOptions";
 import { ManagerShell } from "./ManagerShell";
 import { WIDE_BREAKPOINT } from "./AdminShell";
 import { ManagerDashboardScreen } from "../screens/manager/ManagerDashboardScreen";
-import { ManagerCustomersStack } from "./ManagerCustomersStack";
 import { ManagerTablesStack } from "./ManagerTablesStack";
 import { ManagerMenuStack } from "./ManagerMenuStack";
 import { ManagerBillingStack } from "./ManagerBillingStack";
@@ -14,7 +13,6 @@ const Tab = createBottomTabNavigator();
 
 const ICONS = {
   Dashboard: "grid-outline",
-  Customers: "people-outline",
   Tables: "restaurant-outline",
   Menu: "book-outline",
   Billing: "receipt-outline",
@@ -49,10 +47,7 @@ export function ManagerNavigator() {
 
   return (
     <Tab.Navigator
-      screenOptions={(props) => ({
-        ...buildTabScreenOptions(ICONS)(props),
-        tabBarStyle: isWide ? { display: "none" } : undefined,
-      })}
+      screenOptions={buildTabScreenOptions(ICONS, isWide)}
     >
       <Tab.Screen
         name="Dashboard"
@@ -60,11 +55,14 @@ export function ManagerNavigator() {
         options={isWide ? { headerShown: false } : undefined}
       />
       {/* headerShown: false — each nested stack manages its own header/back nav */}
-      <Tab.Screen name="Customers" component={ManagerCustomersStack} options={{ headerShown: false }} />
       <Tab.Screen name="Tables" component={ManagerTablesStack} options={{ headerShown: false }} />
       <Tab.Screen name="Menu" component={ManagerMenuStack} options={{ headerShown: false }} />
       <Tab.Screen name="Billing" component={ManagerBillingStack} options={{ headerShown: false }} />
-      <Tab.Screen name="Analytics" component={AnalyticsWithShell} options={{ headerShown: false }} />
+      <Tab.Screen
+        name="Analytics"
+        component={AnalyticsWithShell}
+        options={isWide ? { headerShown: false } : undefined}
+      />
     </Tab.Navigator>
   );
 }

@@ -1,10 +1,10 @@
 import { View } from "react-native";
 
-export function Card({ children, className = "" }) {
+export function Card({ children, className = "", style }) {
   return (
     <View
-      className={`bg-white border border-brand-200 rounded-xl p-4 shadow-md shadow-brand-900/15 ${className}`}
-      style={{ elevation: 4 }}
+      className={`bg-white border border-[#f0d9c5] rounded-2xl p-4 shadow-md shadow-[#2b1409]/10 ${className}`}
+      style={[{ elevation: 3 }, style]}
     >
       {children}
     </View>

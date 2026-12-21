@@ -7,8 +7,8 @@ export function ErrorBanner({ message }) {
   if (!message) return null;
 
   return (
-    <View className="bg-danger-50 border border-danger-100 rounded-lg px-3.5 py-3">
-      <Text className="text-sm text-danger-700">{message}</Text>
+    <View className="bg-[#fef2f2] border border-[#fecaca] rounded-xl px-3.5 py-3">
+      <Text className="text-xs font-semibold text-[#b91c1c]">{message}</Text>
     </View>
   );
 }

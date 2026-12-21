@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { View, Text, Pressable, TextInput, LayoutAnimation, UIManager, Platform } from "react-native";
+import { View, Text, Pressable, TextInput, LayoutAnimation, UIManager, Platform, useWindowDimensions } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { io } from "socket.io-client";
-import { Screen, PageHeader, Card, LoadingIndicator, ErrorBanner, EmptyState } from "../../components/ui";
+import Svg, { Path } from "react-native-svg";
+import { Screen, Card, LoadingIndicator, ErrorBanner, EmptyState } from "../../components/ui";
 import { useAsync } from "../../lib/useAsync";
 import { useAuthStore } from "../../stores/authStore";
 import { SOCKET_URL } from "../../lib/env";
@@ -12,7 +13,11 @@ import { getTableStatusMeta } from "../../theme/status";
 import { colors } from "../../theme/colors";
 import { InlineOrderManager, InlineNewOrderForm } from "./InlineOrderPanels";
 
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+if (
+  Platform.OS === "android" &&
+  !global?.nativeFabricUIManager &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
@@ -54,6 +59,8 @@ function getOrderFooterMeta(order) {
 // table, tap-to-seat on available tables. Only "available" tables are
 // tappable — see .claude/skills/restaurant-workflow/skill.md.
 export function WaiterTablesScreen({ navigation }) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
   const token = useAuthStore((s) => s.token);
   const user = useAuthStore((s) => s.user);
   const [zone, setZone] = useState(ALL_ZONES);
@@ -152,23 +159,51 @@ export function WaiterTablesScreen({ navigation }) {
     return {
       total: myTables.length,
       occupied: myTables.filter((t) => t.status === "occupied").length,
-      reserved: myTables.filter((t) => t.status === "reserved").length,
     };
   }, [myTables]);
 
   return (
-    <Screen>
-      <PageHeader
-        title="My Tables"
-        right={
-          <View className="flex-row items-center gap-2">
+    <Screen className="bg-[#fdf4eb]">
+      {/* Hero Header Banner */}
+      <View
+        className="rounded-2xl overflow-hidden mb-5 px-5 py-4 relative"
+        style={{
+          backgroundColor: "#fff9f3",
+          borderWidth: 1,
+          borderColor: "#f0d9c5",
+        }}
+      >
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: isMobile ? 140 : 260, opacity: 0.9 }}
+        >
+          <Svg width="100%" height="100%" viewBox="0 0 260 96" preserveAspectRatio="none">
+            <Path d="M40 0 C95 38, 165 74, 260 24 L260 96 L0 96 C80 86, 130 52, 40 0 Z" fill="#fae5d2" />
+            <Path d="M110 0 C165 42, 210 58, 260 16 L260 96 L100 96 C168 78, 190 42, 110 0 Z" fill="#e86f1f" opacity={0.2} />
+          </Svg>
+        </View>
+        <View className="flex-row flex-wrap items-center justify-between gap-3" style={{ zIndex: 2 }}>
+          <View className={isMobile ? "w-full" : "flex-1 min-w-[180px]"}>
+            <Text className={`${isMobile ? "text-xl" : "text-2xl"} font-extrabold`} style={{ color: "#2b1409" }}>
+              My Tables
+            </Text>
+            <Text className="text-sm mt-1" style={{ color: "#7a533e" }}>
+              Tables you're currently serving.
+            </Text>
+          </View>
+          <View className="flex-row flex-wrap items-center gap-2">
             <View
-              className={`flex-row items-center gap-1.5 px-3 py-1.5 rounded-full ${
-                connected ? "bg-success-100" : "bg-brand-100"
-              }`}
+              className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full"
+              style={{ backgroundColor: connected ? "#d1fae5" : "#f7e6d7" }}
             >
-              <View className={`w-1.5 h-1.5 rounded-full ${connected ? "bg-success-600" : "bg-brand-400"}`} />
-              <Text className={`text-xs font-bold ${connected ? "text-success-700" : "text-brand-500"}`}>
+              <View
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ backgroundColor: connected ? colors.success[600] : "#8c634d" }}
+              />
+              <Text
+                className="text-xs font-bold"
+                style={{ color: connected ? colors.success[700] : "#7a533e" }}
+              >
                 {connected ? "Live" : "Connecting…"}
               </Text>
             </View>
@@ -176,52 +211,49 @@ export function WaiterTablesScreen({ navigation }) {
               <Pressable
                 onPress={() => {
                   const pTable = tables.find(t => t.tableNumber === "parcel");
-                  navigation.navigate("OrderDetail", {
+                  navigation.navigate("NewOrder", {
                     tableId: pTable._id,
                     tableNumber: "parcel",
                     capacity: 0,
                   });
                 }}
-                className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand-700 active:bg-brand-800"
+                className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-xl active:opacity-90"
+                style={{ backgroundColor: "#3b1c0e" }}
               >
-                <Ionicons name="bag-handle-outline" size={14} color="#fff" />
+                <Ionicons name="bag-handle-outline" size={14} color="#f38a3d" />
                 <Text className="text-xs font-bold text-white">Take Parcel</Text>
               </Pressable>
             )}
             <Pressable
               onPress={() => navigation.navigate("NewOrder")}
-              className="flex-row items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary-700 active:bg-primary-800"
+              className="flex-row items-center gap-1.5 px-3.5 py-2 rounded-xl active:opacity-90"
+              style={{ backgroundColor: "#e86f1f" }}
             >
               <Ionicons name="add" size={14} color="#fff" />
               <Text className="text-xs font-bold text-white">New Order</Text>
             </Pressable>
           </View>
-        }
-      />
-      <Text className="text-sm text-brand-500 mb-5">
-        Tables you're currently serving.
-      </Text>
+        </View>
+      </View>
 
-      <View className="flex-row flex-wrap gap-3 mb-6">
+      <View className="flex-row flex-wrap gap-3 mb-5">
         <StatCard icon="grid-outline" label="My Tables" value={stats.total} tone="brand" />
         <StatCard icon="location" label="Occupied" value={stats.occupied} tone="danger" />
-        <StatCard icon="bookmark-outline" label="Reserved" value={stats.reserved} tone="info" />
       </View>
 
       {loading ? <LoadingIndicator /> : null}
       <ErrorBanner message={error} />
 
-      <View className="flex-row flex-wrap gap-5">
-        {/* Filters sidebar */}
-        
-
+      <View className={isMobile ? "gap-4" : "flex-row flex-wrap gap-5"}>
         {/* Table list */}
-        <View style={{ flexGrow: 3, flexShrink: 1, flexBasis: 480 }}>
+        <View style={isMobile ? undefined : { flexGrow: 3, flexShrink: 1, flexBasis: 480 }}>
           {!loading && visibleTables.length === 0 ? (
-            <EmptyState
-              title="No tables assigned to you"
-              subtitle={tables?.length ? "Try a different search, filter, or zone." : "Tap New Order to seat a table."}
-            />
+            <Card className="rounded-2xl border-[#f0d9c5]">
+              <EmptyState
+                title="No tables assigned to you"
+                subtitle={tables?.length ? "Try a different search, filter, or zone." : "Tap New Order to seat a table."}
+              />
+            </Card>
           ) : (
             <View className="gap-3">
               {visibleTables.map((table) => (
@@ -242,22 +274,35 @@ export function WaiterTablesScreen({ navigation }) {
 }
 
 const STAT_TONE = {
-  brand: { bg: "bg-brand-100", color: colors.brand[700] },
-  info: { bg: "bg-info-100", color: colors.info[700] },
-  danger: { bg: "bg-danger-600", color: "#fff" },
+  brand: { circleBg: "#4a2411", wave: "#8c5332" },
+  info: { circleBg: "#e86f1f", wave: "#e86f1f" },
+  danger: { circleBg: "#c43a3a", wave: "#e86f1f" },
 };
 
 function StatCard({ icon, label, value, tone = "brand" }) {
   const t = STAT_TONE[tone] ?? STAT_TONE.brand;
   return (
-    <Card className="flex-1 min-w-[150px]">
-      <Text className="text-[10px] font-bold uppercase tracking-wide text-brand-400 mb-3">{label}</Text>
-      <View className="flex-row items-center justify-between">
-        <View className={`w-10 h-10 rounded-full items-center justify-center ${t.bg}`}>
-          <Ionicons name={icon} size={18} color={t.color} />
-        </View>
-        <Text className="text-3xl font-bold text-brand-900">{value}</Text>
+    <Card className="flex-1 min-w-[140px] p-4 rounded-2xl relative overflow-hidden border-[#f0d9c5]">
+      <View
+        pointerEvents="none"
+        style={{ position: "absolute", right: 0, bottom: 0, width: 110, height: 46, opacity: 0.16 }}
+      >
+        <Svg width="100%" height="100%" viewBox="0 0 110 46" preserveAspectRatio="none">
+          <Path d="M0 40 C35 22, 70 42, 110 10 L110 46 L0 46 Z" fill={t.wave} />
+        </Svg>
       </View>
+      <View
+        className="w-10 h-10 rounded-full items-center justify-center mb-3"
+        style={{ backgroundColor: t.circleBg, zIndex: 2 }}
+      >
+        <Ionicons name={icon} size={18} color="#ffffff" />
+      </View>
+      <Text className="text-xs font-medium mb-1" style={{ color: "#7a533e", zIndex: 2 }}>
+        {label}
+      </Text>
+      <Text className="text-2xl font-extrabold" style={{ color: "#2b1409", zIndex: 2 }}>
+        {value}
+      </Text>
     </Card>
   );
 }
@@ -330,7 +375,7 @@ function TableRow({ table, onChanged, expanded, onToggleExpand }) {
   const [activeOrderId, setActiveOrderId] = useState(null);
   const [addingCustomer, setAddingCustomer] = useState(false);
   const meta = getTableStatusMeta(table.status);
-  const code = table.tableNumber === "parcel" ? "Parcel" : `T-${table.tableNumber}`;
+  const code = table.tableNumber === "parcel" ? "Parcel" : String(table.tableNumber);
 
   if (table.status === "maintenance") {
     return (
@@ -367,7 +412,8 @@ function TableRow({ table, onChanged, expanded, onToggleExpand }) {
         </View>
         <Pressable
           onPress={onToggleExpand}
-          className="flex-row items-center justify-center gap-1.5 bg-primary-700 active:bg-primary-800 py-2 border-t border-info-200"
+          className="flex-row items-center justify-center gap-1.5 py-2 border-t border-info-200 active:opacity-90"
+          style={{ backgroundColor: "#e86f1f" }}
         >
           <Text className="text-xs font-bold text-white">{expanded ? "Cancel" : "Seat Table"}</Text>
           <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color="#fff" />
@@ -402,10 +448,10 @@ function TableRow({ table, onChanged, expanded, onToggleExpand }) {
   const borderTone = isOccupied ? "border-danger-200" : "border-warning-200";
 
   return (
-    <View className={`rounded-xl border overflow-hidden ${borderTone}`}>
+    <View className={`rounded-2xl border overflow-hidden ${borderTone}`}>
       <View className={`flex-row items-center gap-3 px-4 py-3.5 ${isOccupied ? "bg-danger-50" : "bg-warning-50"}`}>
-        <View className="w-10 h-10 rounded-lg bg-white items-center justify-center border border-brand-900/10">
-          <Ionicons name="person-outline" size={18} color={colors.brand[500]} />
+        <View className="w-10 h-10 rounded-full bg-white items-center justify-center border border-brand-900/10">
+          <Ionicons name="person-outline" size={18} color="#8a2e00" />
         </View>
         <View className="flex-1">
           <View className="flex-row items-center gap-2">
@@ -418,7 +464,8 @@ function TableRow({ table, onChanged, expanded, onToggleExpand }) {
               <View className="flex-row items-center gap-1.5">
                 <Pressable
                   onPress={onToggleExpand}
-                  className="items-center justify-center w-7 h-7 bg-primary-700 active:bg-primary-800 rounded-md"
+                  className="items-center justify-center w-7 h-7 rounded-lg active:opacity-90"
+                  style={{ backgroundColor: "#e86f1f" }}
                 >
                   <Ionicons name={expanded ? "chevron-up" : "chevron-down"} size={14} color="#fff" />
                 </Pressable>
@@ -428,9 +475,9 @@ function TableRow({ table, onChanged, expanded, onToggleExpand }) {
                       setAddingCustomer((a) => !a);
                       if (!expanded) onToggleExpand();
                     }}
-                    className="items-center justify-center w-7 h-7 bg-white border border-brand-200 rounded-md"
+                    className="items-center justify-center w-7 h-7 bg-white border border-brand-200 rounded-lg"
                   >
-                    <Ionicons name="person-add-outline" size={12} color={colors.primary[700]} />
+                    <Ionicons name="person-add-outline" size={12} color="#c75410" />
                   </Pressable>
                 ) : null}
               </View>
@@ -478,6 +525,7 @@ function TableRow({ table, onChanged, expanded, onToggleExpand }) {
           {addingCustomer ? (
             <InlineNewOrderForm
               tableId={table._id}
+              isParcel={table.tableNumber === "parcel"}
               onCancel={() => setAddingCustomer(false)}
               onCreated={(newOrderId) => {
                 setActiveOrderId(newOrderId);

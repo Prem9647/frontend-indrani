@@ -9,6 +9,7 @@ export const ordersApi = {
   removeItem: (id, orderItemId, cancelQuantity) => 
     api.delete(`/orders/${id}/items/${orderItemId}`, { params: cancelQuantity ? { cancelQuantity } : undefined }),
   deliverItem: (id, orderItemId) => api.post(`/orders/${id}/items/${orderItemId}/deliver`),
-  generateBill: (id, discount) => api.post(`/orders/${id}/bill`, { discount }),
+  generateBill: (id, discount, gstPercentage = 0) =>
+    api.post(`/orders/${id}/bill`, { discount, gstPercentage }, { timeout: 45000 }),
   requestBill: (id) => api.post(`/orders/${id}/request-bill`),
 };

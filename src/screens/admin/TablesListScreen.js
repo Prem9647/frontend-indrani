@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { View, Text, Pressable, TextInput, ScrollView, Alert, Animated, Modal, useWindowDimensions } from "react-native";
+import { View, Text, Pressable, TextInput, ScrollView, Animated, Modal, useWindowDimensions } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen, PageHeader, Card, Badge, LoadingIndicator, ErrorBanner, EmptyState } from "../../components/ui";
+import Svg, { Path } from "react-native-svg";
+import { Screen, Card, Badge, LoadingIndicator, ErrorBanner, EmptyState, toast } from "../../components/ui";
 import { useAsync } from "../../lib/useAsync";
 import { tablesApi } from "../../api/tables.api";
 import { getTableStatusMeta } from "../../theme/status";
@@ -23,7 +24,9 @@ function formatMoney(value) {
   return `₹${(value ?? 0).toFixed(2)}`;
 }
 
-export function TablesListScreen({ navigation, route }) {
+export function TablesListScreen({ navigation, route, showMaintenanceCard = true, showToolbar = true }) {
+  const { width } = useWindowDimensions();
+  const isMobile = width < 640;
   const [statusFilter, setStatusFilter] = useState("all");
   const [capacityFilter, setCapacityFilter] = useState("all");
   const [query, setQuery] = useState("");
@@ -101,20 +104,44 @@ export function TablesListScreen({ navigation, route }) {
   const pageItems = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   return (
-    <Screen>
-      <PageHeader
-        title="Table Management"
-        subtitle="Monitor and manage restaurant floor capacity."
-        right={
+    <Screen className="bg-[#fdf4eb]">
+      {/* Hero Header Banner */}
+      <View
+        className="rounded-2xl overflow-hidden mb-5 px-5 py-4 relative"
+        style={{
+          backgroundColor: "#fff9f3",
+          borderWidth: 1,
+          borderColor: "#f0d9c5",
+        }}
+      >
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", right: 0, top: 0, bottom: 0, width: isMobile ? 140 : 260, opacity: 0.9 }}
+        >
+          <Svg width="100%" height="100%" viewBox="0 0 260 96" preserveAspectRatio="none">
+            <Path d="M40 0 C95 38, 165 74, 260 24 L260 96 L0 96 C80 86, 130 52, 40 0 Z" fill="#fae5d2" />
+            <Path d="M110 0 C165 42, 210 58, 260 16 L260 96 L100 96 C168 78, 190 42, 110 0 Z" fill="#e86f1f" opacity={0.2} />
+          </Svg>
+        </View>
+        <View className="flex-row flex-wrap items-center justify-between gap-3" style={{ zIndex: 2 }}>
+          <View className={isMobile ? "w-full" : "flex-1 min-w-[200px]"}>
+            <Text className={`${isMobile ? "text-xl" : "text-2xl"} font-extrabold`} style={{ color: "#2b1409" }}>
+              Table Management
+            </Text>
+            <Text className="text-sm mt-1" style={{ color: "#7a533e" }}>
+              Monitor and manage restaurant floor capacity.
+            </Text>
+          </View>
           <Pressable
             onPress={() => setAddModalOpen(true)}
-            className="flex-row items-center gap-2 bg-primary-700 active:bg-primary-800 rounded-lg px-4 py-2.5"
+            className="flex-row items-center gap-2 rounded-xl px-4 py-2.5 active:opacity-90"
+            style={{ backgroundColor: "#e86f1f" }}
           >
             <Ionicons name="add" size={18} color="#fff" />
-            <Text className="text-sm font-semibold text-white">Add New Table</Text>
+            <Text className="text-sm font-bold text-white">Add New Table</Text>
           </Pressable>
-        }
-      />
+        </View>
+      </View>
 
       <View className="flex-row flex-wrap gap-3 mb-5">
         <StatCard icon="grid-outline" label="Total Tables" value={stats.total} badge="All Levels" badgeTone="brand" />
@@ -128,39 +155,43 @@ export function TablesListScreen({ navigation, route }) {
           dot
         />
         <StatCard icon="restaurant-outline" label="Occupied" value={stats.occupied} tone="danger" badge="Occupied" badgeTone="danger" />
-        <StatCard
-          icon="build-outline"
-          label="Maintenance"
-          value={stats.maintenance}
-          tone="warning"
-          badge="Action Req"
-          badgeTone="warning"
-        />
+        {showMaintenanceCard ? (
+          <StatCard
+            icon="build-outline"
+            label="Maintenance"
+            value={stats.maintenance}
+            tone="warning"
+            badge="Action Req"
+            badgeTone="warning"
+          />
+        ) : null}
       </View>
 
-      <View className="flex-row flex-wrap items-center gap-3 mb-5" style={{ zIndex: 20 }}>
-        <View className="flex-1 min-w-[200px] flex-row items-center gap-2 border border-brand-300 rounded-lg px-3.5 py-2.5 bg-white">
-          <Ionicons name="search-outline" size={16} color={colors.brand[400]} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder="Table # or Order..."
-            placeholderTextColor={colors.brand[400]}
-            className="flex-1 text-sm text-brand-900"
-            style={{ outlineStyle: "none" }}
-          />
+      {showToolbar ? (
+        <View className="flex-row flex-wrap items-center gap-3 mb-5" style={{ zIndex: 20 }}>
+          <View className="flex-1 min-w-[200px] flex-row items-center gap-2 border border-brand-300 rounded-lg px-3.5 py-2.5 bg-white">
+            <Ionicons name="search-outline" size={16} color={colors.brand[400]} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder="Table # or Order..."
+              placeholderTextColor={colors.brand[400]}
+              className="flex-1 text-sm text-brand-900"
+              style={{ outlineStyle: "none" }}
+            />
+          </View>
+          <Dropdown value={statusFilter} onChange={setStatusFilter} options={STATUS_OPTIONS} />
+          <Dropdown value={capacityFilter} onChange={setCapacityFilter} options={capacityOptions} />
+          <View className="flex-row rounded-lg border border-brand-300 overflow-hidden">
+            <Pressable onPress={() => setView("grid")} className={`p-2.5 ${view === "grid" ? "bg-primary-700" : "bg-white"}`}>
+              <Ionicons name="grid-outline" size={16} color={view === "grid" ? "#fff" : colors.brand[500]} />
+            </Pressable>
+            <Pressable onPress={() => setView("list")} className={`p-2.5 ${view === "list" ? "bg-primary-700" : "bg-white"}`}>
+              <Ionicons name="list-outline" size={16} color={view === "list" ? "#fff" : colors.brand[500]} />
+            </Pressable>
+          </View>
         </View>
-        <Dropdown value={statusFilter} onChange={setStatusFilter} options={STATUS_OPTIONS} />
-        <Dropdown value={capacityFilter} onChange={setCapacityFilter} options={capacityOptions} />
-        <View className="flex-row rounded-lg border border-brand-300 overflow-hidden">
-          <Pressable onPress={() => setView("grid")} className={`p-2.5 ${view === "grid" ? "bg-primary-700" : "bg-white"}`}>
-            <Ionicons name="grid-outline" size={16} color={view === "grid" ? "#fff" : colors.brand[500]} />
-          </Pressable>
-          <Pressable onPress={() => setView("list")} className={`p-2.5 ${view === "list" ? "bg-primary-700" : "bg-white"}`}>
-            <Ionicons name="list-outline" size={16} color={view === "list" ? "#fff" : colors.brand[500]} />
-          </Pressable>
-        </View>
-      </View>
+      ) : null}
 
       {loading ? <LoadingIndicator /> : null}
       <ErrorBanner message={error} />
@@ -215,11 +246,16 @@ export function TablesListScreen({ navigation, route }) {
                 <Pressable
                   key={p}
                   onPress={() => setPage(p)}
-                  className={`w-8 h-8 items-center justify-center rounded-lg ${
-                    p === page ? "bg-primary-700" : "border border-brand-300"
-                  }`}
+                  className="w-8 h-8 items-center justify-center rounded-lg"
+                  style={
+                    p === page
+                      ? { backgroundColor: "#3b1c0e" }
+                      : { backgroundColor: "#ffffff", borderWidth: 1, borderColor: "#e6cbb6" }
+                  }
                 >
-                  <Text className={`text-sm font-medium ${p === page ? "text-white" : "text-brand-700"}`}>{p}</Text>
+                  <Text className="text-sm font-semibold" style={{ color: p === page ? "#ffffff" : "#4a2411" }}>
+                    {p}
+                  </Text>
                 </Pressable>
               ))}
             <Pressable
@@ -239,6 +275,7 @@ export function TablesListScreen({ navigation, route }) {
         onCreated={() => {
           setAddModalOpen(false);
           refetch();
+          toast.success("Table Added");
         }}
       />
       <EditTableCard
@@ -248,10 +285,12 @@ export function TablesListScreen({ navigation, route }) {
         onUpdated={() => {
           setEditingTable(null);
           refetch();
+          toast.success("Table Updated");
         }}
         onDeleted={() => {
           setEditingTable(null);
           refetch();
+          toast.success("Table Deleted");
         }}
       />
       <DelayedItemsModal
@@ -433,7 +472,15 @@ function TableGridCard({ table, onEdit, onViewDelayed, now }) {
         minWidth: isLaptop ? 0 : isTablet ? 200 : 0,
       }}
     >
-      <Card className="flex-1 justify-between">
+      <Card className="flex-1 justify-between rounded-2xl relative overflow-hidden border-[#f0d9c5]">
+        <View
+          pointerEvents="none"
+          style={{ position: "absolute", right: 0, bottom: 0, width: 110, height: 46, opacity: 0.14 }}
+        >
+          <Svg width="100%" height="100%" viewBox="0 0 110 46" preserveAspectRatio="none">
+            <Path d="M0 40 C35 22, 70 42, 110 10 L110 46 L0 46 Z" fill="#e86f1f" />
+          </Svg>
+        </View>
         {isBlinking && (
           <Animated.View
             style={{
@@ -445,30 +492,30 @@ function TableGridCard({ table, onEdit, onViewDelayed, now }) {
                 ? anim.interpolate({ inputRange: [0, 1], outputRange: ['rgba(239,68,68,0)', 'rgba(239,68,68,0.8)'] })
                 : anim.interpolate({ inputRange: [0, 1], outputRange: ['rgba(34,197,94,0)', 'rgba(34,197,94,0.8)'] }),
               borderWidth: 2,
-              borderRadius: 12,
+              borderRadius: 16,
               zIndex: 10,
               pointerEvents: 'none'
             }}
           />
         )}
-        <View className="flex-row items-start justify-between">
+        <View className="flex-row items-start justify-between" style={{ zIndex: 2 }}>
           <Badge label={meta.label} tone={meta.tone} />
           {table.tableNumber !== "parcel" ? (
             <View className="items-end">
               <View className="flex-row items-center gap-1">
-                <Ionicons name="people-outline" size={12} color={colors.brand[400]} />
-                <Text className="text-xs font-bold text-brand-700">{table.capacity}</Text>
+                <Ionicons name="people-outline" size={12} color="#8c634d" />
+                <Text className="text-xs font-bold" style={{ color: "#2b1409" }}>{table.capacity}</Text>
               </View>
-              <Text className="text-[10px] text-brand-400">Seats</Text>
+              <Text className="text-[10px]" style={{ color: "#8c634d" }}>Seats</Text>
             </View>
           ) : (
-            <View className="px-2 py-1 rounded-full bg-brand-100">
-              <Text className="text-[10px] font-bold text-brand-600">Takeaway</Text>
+            <View className="px-2 py-1 rounded-full" style={{ backgroundColor: "#fde9d7" }}>
+              <Text className="text-[10px] font-bold" style={{ color: "#c75410" }}>Takeaway</Text>
             </View>
           )}
         </View>
 
-        <View className="items-center justify-center py-5">
+        <View className="items-center justify-center py-5" style={{ zIndex: 2 }}>
           {table.tableNumber === "parcel" ? (
             <View className={`w-16 h-16 rounded-full border-2 items-center justify-center ${c.bg} ${c.border}`}>
               <Ionicons name="bag-handle-outline" size={24} color={colors.danger[700]} />
@@ -477,22 +524,22 @@ function TableGridCard({ table, onEdit, onViewDelayed, now }) {
           ) : (
             <View className={`w-16 h-16 rounded-full border-2 items-center justify-center ${c.bg} ${c.border}`}>
               <Text className={`text-sm font-bold ${c.text}`}>
-                T-{table.tableNumber}
+                {table.tableNumber}
               </Text>
             </View>
           )}
         </View>
 
-        <View className="mt-auto items-center">
+        <View className="mt-auto items-center" style={{ zIndex: 2 }}>
           {table.currentOrders?.length ? (
-            <Text className="text-xs text-primary-700 font-semibold text-center mt-2">
+            <Text className="text-xs font-semibold text-center mt-2" style={{ color: "#c75410" }}>
               #{table.currentOrders[0].orderNumber}
               {table.currentOrders.length > 1 ? ` +${table.currentOrders.length - 1}` : ""} ·{" "}
               {formatMoney(table.currentOrders.reduce((sum, o) => sum + (o.amount ?? 0), 0))}
             </Text>
           ) : null}
           {table.currentWaiter ? (
-            <Text className="text-xs text-brand-500 text-center mt-1">Waiter: {table.currentWaiter}</Text>
+            <Text className="text-xs text-center mt-1" style={{ color: "#7a533e" }}>Waiter: {table.currentWaiter}</Text>
           ) : null}
         </View>
       </Card>
@@ -501,30 +548,42 @@ function TableGridCard({ table, onEdit, onViewDelayed, now }) {
 }
 
 const STAT_TONE = {
-  brand: { icon: "bg-brand-100", color: colors.brand[700], badgeBg: "bg-brand-100", badgeText: "text-brand-600" },
-  success: { icon: "bg-success-100", color: colors.success[700], badgeBg: "bg-success-100", badgeText: "text-success-700" },
-  danger: { icon: "bg-danger-100", color: colors.danger[700], badgeBg: "bg-danger-100", badgeText: "text-danger-700" },
-  warning: { icon: "bg-warning-100", color: colors.warning[700], badgeBg: "bg-warning-100", badgeText: "text-warning-700" },
+  brand: { circleBg: "#4a2411", wave: "#8c5332", color: "#4a2411", badgeBg: "bg-brand-100", badgeText: "text-brand-700" },
+  success: { circleBg: "#059669", wave: "#10b981", color: colors.success[700], badgeBg: "bg-success-100", badgeText: "text-success-700" },
+  danger: { circleBg: "#c43a3a", wave: "#e86f1f", color: colors.danger[700], badgeBg: "bg-danger-100", badgeText: "text-danger-700" },
+  warning: { circleBg: "#e86f1f", wave: "#f59e0b", color: colors.warning[700], badgeBg: "bg-warning-100", badgeText: "text-warning-700" },
 };
 
 function StatCard({ icon, label, value, tone = "brand", badge, badgeTone = "brand", dot = false }) {
   const t = STAT_TONE[tone] ?? STAT_TONE.brand;
   const b = STAT_TONE[badgeTone] ?? STAT_TONE.brand;
   return (
-    <Card className="flex-1 min-w-[160px] p-4">
-      <View className="flex-row items-start justify-between mb-3">
-        <View className={`p-2 rounded-lg ${t.icon}`}>
-          <Ionicons name={icon} size={18} color={t.color} />
+    <Card className="flex-1 min-w-[140px] p-4 rounded-2xl relative overflow-hidden border-[#f0d9c5]">
+      <View
+        pointerEvents="none"
+        style={{ position: "absolute", right: 0, bottom: 0, width: 110, height: 46, opacity: 0.16 }}
+      >
+        <Svg width="100%" height="100%" viewBox="0 0 110 46" preserveAspectRatio="none">
+          <Path d="M0 40 C35 22, 70 42, 110 10 L110 46 L0 46 Z" fill={t.wave} />
+        </Svg>
+      </View>
+      <View className="flex-row items-start justify-between mb-3" style={{ zIndex: 2 }}>
+        <View className="w-10 h-10 rounded-full items-center justify-center" style={{ backgroundColor: t.circleBg }}>
+          <Ionicons name={icon} size={18} color="#ffffff" />
         </View>
         {badge ? (
-          <View className={`flex-row items-center gap-1 px-2 py-1 rounded-full ${b.badgeBg}`}>
+          <View className={`flex-row items-center gap-1 px-2.5 py-1 rounded-full ${b.badgeBg}`}>
             {dot ? <View className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: b.color }} /> : null}
             <Text className={`text-[10px] font-bold uppercase ${b.badgeText}`}>{badge}</Text>
           </View>
         ) : null}
       </View>
-      <Text className="text-sm text-brand-500 mb-1">{label}</Text>
-      <Text className="text-2xl font-bold text-brand-900">{value}</Text>
+      <Text className="text-xs font-medium mb-1" style={{ color: "#7a533e", zIndex: 2 }}>
+        {label}
+      </Text>
+      <Text className="text-2xl font-extrabold" style={{ color: "#2b1409", zIndex: 2 }}>
+        {value}
+      </Text>
     </Card>
   );
 }
@@ -600,7 +659,7 @@ function DelayedItemsModal({ table, visible, onClose, now }) {
                   <View className="p-1.5 rounded-lg bg-danger-100">
                     <Ionicons name="warning-outline" size={18} color={colors.danger[700]} />
                   </View>
-                  <Text className="text-lg font-semibold text-brand-900">Delayed Items - {table.tableNumber === "parcel" ? "Parcel" : `T${table.tableNumber}`}</Text>
+                  <Text className="text-lg font-semibold text-brand-900">Delayed Items - {table.tableNumber === "parcel" ? "Parcel" : `Table ${table.tableNumber}`}</Text>
                 </View>
                 <Pressable onPress={onClose} hitSlop={8}>
                   <Ionicons name="close" size={20} color={colors.brand[500]} />

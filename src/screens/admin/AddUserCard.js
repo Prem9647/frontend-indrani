@@ -53,17 +53,23 @@ export function AddUserCard({ visible, presetRole, onClose, onCreated }) {
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable className="flex-1 bg-black/40 items-center justify-center p-4" onPress={onClose}>
+      <Pressable className="flex-1 items-center justify-center p-4" style={{ backgroundColor: "rgba(43, 20, 9, 0.55)" }} onPress={onClose}>
         <Pressable onPress={(e) => e.stopPropagation()} className="w-full max-w-[440px]" style={{ maxHeight: "90%" }}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Card className="gap-3">
-              <View className="flex-row items-center justify-between mb-1">
-                <Text className="text-lg font-semibold text-brand-900">Add New User</Text>
+            <Card className="!p-0 rounded-2xl overflow-hidden border-[#f0d9c5]">
+              <View className="flex-row items-center justify-between px-5 py-4 border-b border-[#f2e2d4] bg-[#fff9f3]">
+                <View className="flex-row items-center gap-2.5">
+                  <View className="w-8 h-8 rounded-full items-center justify-center" style={{ backgroundColor: "#fde9d7" }}>
+                    <Ionicons name="person-add-outline" size={16} color="#e86f1f" />
+                  </View>
+                  <Text className="text-lg font-extrabold text-[#2b1409]">Add New User</Text>
+                </View>
                 <Pressable onPress={onClose} hitSlop={8}>
-                  <Ionicons name="close" size={20} color={colors.brand[500]} />
+                  <Ionicons name="close" size={20} color="#8c634d" />
                 </Pressable>
               </View>
-              <ErrorBanner message={formError} />
+              <View className="p-5 gap-3">
+                <ErrorBanner message={formError} />
 
               <Controller
                 control={control}
@@ -122,19 +128,19 @@ export function AddUserCard({ visible, presetRole, onClose, onCreated }) {
               />
 
               <View>
-                <Text className="text-sm font-medium text-brand-700 mb-1.5">Role</Text>
+                <Text className="text-xs font-bold uppercase tracking-wider text-[#7a533e] mb-1.5">Role</Text>
                 <View className="flex-row gap-2">
                   {["waiter", "manager"].map((option) => (
                     <Pressable
                       key={option}
                       onPress={() => setValue("role", option)}
-                      className={`px-4 py-2 rounded-lg border ${
-                        role === option ? "bg-primary-700 border-primary-700" : "bg-white border-brand-300"
+                      className={`px-4 py-2 rounded-xl border ${
+                        role === option ? "bg-[#e86f1f] border-[#e86f1f]" : "bg-[#fff9f3] border-[#f0d9c5]"
                       }`}
                     >
                       <Text
-                        className={`text-sm font-medium capitalize ${
-                          role === option ? "text-white" : "text-brand-700"
+                        className={`text-sm font-semibold capitalize ${
+                          role === option ? "text-white" : "text-[#7a533e]"
                         }`}
                       >
                         {option}
@@ -147,6 +153,7 @@ export function AddUserCard({ visible, presetRole, onClose, onCreated }) {
               <View className="flex-row gap-3 mt-2">
                 <Button label="Cancel" variant="outline" className="flex-1" onPress={onClose} />
                 <Button label="Save" className="flex-1" onPress={handleSubmit(onSubmit)} loading={isSubmitting} />
+              </View>
               </View>
             </Card>
           </ScrollView>

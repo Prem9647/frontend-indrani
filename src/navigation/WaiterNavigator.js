@@ -30,10 +30,7 @@ export function WaiterNavigator() {
 
   return (
     <Tab.Navigator
-      screenOptions={(props) => ({
-        ...buildTabScreenOptions(ICONS)(props),
-        tabBarStyle: isWide ? { display: "none" } : undefined,
-      })}
+      screenOptions={buildTabScreenOptions(ICONS, isWide)}
     >
       <Tab.Screen
         name="Dashboard"

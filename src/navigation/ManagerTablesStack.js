@@ -15,7 +15,7 @@ const Stack = createNativeStackNavigator();
 function TablesListWithShell({ navigation, route }) {
   return (
     <ManagerShell activeRoute="Tables" navigation={navigation}>
-      <TablesListScreen navigation={navigation} route={route} />
+      <TablesListScreen navigation={navigation} route={route} showMaintenanceCard={false} showToolbar={false} />
     </ManagerShell>
   );
 }

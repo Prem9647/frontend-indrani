@@ -1,18 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { View, Text, Pressable, Platform, Alert } from "react-native";
+import { View, Text, Pressable } from "react-native";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { Ionicons } from "@expo/vector-icons";
 import { io } from "socket.io-client";
-import { Badge, Button, TextField, LoadingIndicator, ErrorBanner, CancelPromptModal } from "../../components/ui";
+import { Badge, Button, TextField, LoadingIndicator, ErrorBanner, CancelPromptModal, confirm, toast } from "../../components/ui";
 import { useAsync } from "../../lib/useAsync";
 import { useAuthStore } from "../../stores/authStore";
 import { SOCKET_URL } from "../../lib/env";
 import { ordersApi } from "../../api/orders.api";
 import { categoriesApi } from "../../api/categories.api";
 import { menuItemsApi } from "../../api/menuItems.api";
-import { customersApi } from "../../api/customers.api";
 import { getOrderStatusMeta, getItemStatusMeta } from "../../theme/status";
 import { colors } from "../../theme/colors";
 import { MenuItemPicker, MenuSearchFilter, filterMenu } from "./MenuItemPicker";
@@ -34,7 +33,6 @@ function getItemFlags(item, canAddItems) {
 export function InlineOrderManager({ orderId, onChanged }) {
   const token = useAuthStore((s) => s.token);
   const [removingId, setRemovingId] = useState(null);
-  const [quantityUpdatingId, setQuantityUpdatingId] = useState(null);
   const [deliveringItemId, setDeliveringItemId] = useState(null);
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [actionError, setActionError] = useState(null);
@@ -42,7 +40,7 @@ export function InlineOrderManager({ orderId, onChanged }) {
   const [addingItems, setAddingItems] = useState(false);
   const [cancelPrompt, setCancelPrompt] = useState(null);
 
-  const { data, loading, error, refetch } = useAsync(async () => {
+  const { data, setData, loading, error, refetch } = useAsync(async () => {
     const { data } = await ordersApi.get(orderId);
     return data;
   }, [orderId]);
@@ -65,17 +63,8 @@ export function InlineOrderManager({ orderId, onChanged }) {
     onChanged?.();
   }
 
-  const confirmAction = async (title, message) => {
-    if (Platform.OS === "web") {
-      return window.confirm(`${title}\n\n${message}`);
-    }
-    return new Promise((resolve) => {
-      Alert.alert(title, message, [
-        { text: "Cancel", onPress: () => resolve(false), style: "cancel" },
-        { text: "Confirm", onPress: () => resolve(true) },
-      ]);
-    });
-  };
+  const confirmAction = (title, message, options = {}) =>
+    confirm({ title, message, ...options });
 
   async function handleRemoveItem(item) {
     let cancelQuantity = item.quantity;
@@ -88,44 +77,56 @@ export function InlineOrderManager({ orderId, onChanged }) {
       
       cancelQuantity = parseInt(result, 10);
       if (isNaN(cancelQuantity) || cancelQuantity < 1 || cancelQuantity > item.quantity) {
-        Alert.alert("Invalid quantity.");
+        toast.error("Invalid Quantity", `Enter a number between 1 and ${item.quantity}.`);
         return;
       }
     } else {
-      const confirmed = await confirmAction("Cancel Item", `Are you sure you want to cancel ${item.menuItemId?.name}?`);
+      const confirmed = await confirmAction(
+        "Cancel Item",
+        `Are you sure you want to cancel ${item.menuItemId?.name}?`,
+        { confirmLabel: "Cancel Item", tone: "danger" }
+      );
       if (!confirmed) return;
     }
 
     setRemovingId(item._id);
     setActionError(null);
     try {
-      await ordersApi.removeItem(orderId, item._id, cancelQuantity);
+      const { data: updated } = await ordersApi.removeItem(orderId, item._id, cancelQuantity);
+      if (updated) setData(updated);
       setSelectedItemId(null);
-      await afterMutate();
+      onChanged?.();
+      toast.success("Item Cancelled", `${item.menuItemId?.name ?? "Item"} cancelled.`);
     } catch (err) {
+      // Sync with server in case the cancel succeeded before a post-save or network error.
+      try {
+        const { data: latest } = await ordersApi.get(orderId);
+        if (latest) {
+          setData(latest);
+          onChanged?.();
+          const updatedItem = latest.items?.find((i) => i._id === item._id);
+          const wasCancelled =
+            !updatedItem || updatedItem.status === "cancelled" || updatedItem.quantity < item.quantity;
+          if (wasCancelled) {
+            setSelectedItemId(null);
+            toast.success("Item Cancelled", `${item.menuItemId?.name ?? "Item"} cancelled.`);
+            return;
+          }
+        }
+      } catch {
+        // Ignore follow-up fetch error and surface the original message.
+      }
       setActionError(err.message);
+      toast.error("Cancel Failed", err.message);
     } finally {
       setRemovingId(null);
     }
   }
 
-  async function handleQuantityChange(item, delta) {
-    const nextQuantity = item.quantity + delta;
-    if (nextQuantity < 1) return;
-    setQuantityUpdatingId(item._id);
-    setActionError(null);
-    try {
-      await ordersApi.updateItemQuantity(orderId, item._id, nextQuantity);
-      await afterMutate();
-    } catch (err) {
-      setActionError(err.message);
-    } finally {
-      setQuantityUpdatingId(null);
-    }
-  }
-
   async function handleDeliverItem(item) {
-    const confirmed = await confirmAction("Deliver Item", `Mark ${item.menuItemId?.name} as delivered?`);
+    const confirmed = await confirmAction("Deliver Item", `Mark ${item.menuItemId?.name} as delivered?`, {
+      confirmLabel: "Deliver",
+    });
     if (!confirmed) return;
 
     setDeliveringItemId(item._id);
@@ -133,15 +134,19 @@ export function InlineOrderManager({ orderId, onChanged }) {
     try {
       await ordersApi.deliverItem(orderId, item._id);
       await afterMutate();
+      toast.success("Item Delivered", `${item.menuItemId?.name ?? "Item"} marked delivered.`);
     } catch (err) {
       setActionError(err.message);
+      toast.error("Deliver Failed", err.message);
     } finally {
       setDeliveringItemId(null);
     }
   }
 
   async function handleRequestBill() {
-    const confirmed = await confirmAction("Request Bill", "Are you sure you want to request the bill for this table?");
+    const confirmed = await confirmAction("Request Bill", "Are you sure you want to request the bill for this table?", {
+      confirmLabel: "Request Bill",
+    });
     if (!confirmed) return;
 
     setStatusUpdating(true);
@@ -149,8 +154,10 @@ export function InlineOrderManager({ orderId, onChanged }) {
     try {
       await ordersApi.requestBill(orderId);
       await afterMutate();
+      toast.success("Bill Requested", "Order sent to the billing queue.");
     } catch (err) {
       setActionError(err.message);
+      toast.error("Request Bill Failed", err.message);
     } finally {
       setStatusUpdating(false);
     }
@@ -163,6 +170,7 @@ export function InlineOrderManager({ orderId, onChanged }) {
     return (
       <InlineAddItemsForm
         orderId={orderId}
+        isParcel={data?.order?.tableId?.tableNumber === "parcel"}
         onCancel={() => setAddingItems(false)}
         onDone={async () => {
           setAddingItems(false);
@@ -181,23 +189,27 @@ export function InlineOrderManager({ orderId, onChanged }) {
 
   const selectedItem = items.find((i) => i._id === selectedItemId) ?? null;
   const selectedFlags = selectedItem ? getItemFlags(selectedItem, canAddItems) : null;
+  const activeItems = items.filter((i) => i.status !== "cancelled");
+  const activeItemsTotal = activeItems.reduce((sum, i) => sum + (i.subtotal ?? 0), 0);
+  const activeParcelTotal = activeItems.reduce((sum, i) => sum + (i.parcelChargeSubtotal ?? 0), 0);
+  const activeOrderTotal = activeItemsTotal + activeParcelTotal;
 
   return (
     <View className="gap-3">
       <View className="flex-row items-center justify-between flex-wrap gap-2">
         <View className="flex-row items-center gap-2">
-          <Text className="text-sm font-bold text-primary-700">#{order.orderNumber}</Text>
+          <Text className="text-sm font-bold text-[#c75410]">#{order.orderNumber}</Text>
           <Badge label={statusMeta.label} tone={statusMeta.tone} />
         </View>
-        <Text className="text-xs text-brand-500">
-          {order.customerId?.name ?? "—"}
+        <Text className="text-xs text-[#8c634d]">
+          {order.customerName ?? "—"}
           {order.seatNumber ? ` (Seat ${order.seatNumber})` : ""} · {items.filter(i => i.status !== "cancelled").length} item{items.filter(i => i.status !== "cancelled").length === 1 ? "" : "s"}
         </Text>
       </View>
 
       <ErrorBanner message={actionError} />
 
-      <View className="rounded-lg border border-brand-200 bg-white overflow-hidden">
+      <View className="rounded-xl border border-[#f0d9c5] bg-white overflow-hidden">
         {items.map((item, index) => {
           const itemMeta = getItemStatusMeta(item.status);
           const cancelled = item.status === "cancelled";
@@ -209,29 +221,29 @@ export function InlineOrderManager({ orderId, onChanged }) {
               key={item._id}
               disabled={!actionable}
               onPress={() => setSelectedItemId((id) => (id === item._id ? null : item._id))}
-              className={`flex-row items-center px-3 py-2.5 ${index > 0 ? "border-t border-brand-100" : ""} ${
-                isSelected ? "bg-primary-50" : ""
+              className={`flex-row items-center px-3 py-2.5 ${index > 0 ? "border-t border-[#f2e2d4]" : ""} ${
+                isSelected ? "bg-[#fde9d7]/60" : ""
               }`}
             >
               <View className="flex-1 pr-2">
                 <View className="flex-row items-center gap-1.5 flex-wrap">
                   <Text
-                    className={`text-sm font-semibold ${cancelled ? "text-brand-400 line-through" : "text-brand-900"}`}
+                    className={`text-sm font-semibold ${cancelled ? "text-[#b08d77] line-through" : "text-[#2b1409]"}`}
                   >
                     {item.menuItemId?.name}
                   </Text>
                   <Badge label={itemMeta.label} tone={itemMeta.tone} />
                 </View>
               </View>
-              <Text className="text-xs text-brand-500 mr-2">×{item.quantity}</Text>
-              <Text className={`text-sm font-bold ${cancelled ? "text-brand-400 line-through" : "text-primary-700"}`}>
+              <Text className="text-xs text-[#8c634d] mr-2">×{item.quantity}</Text>
+              <Text className={`text-sm font-bold ${cancelled ? "text-[#b08d77] line-through" : "text-[#c75410]"}`}>
                 {formatMoney(item.subtotal)}
               </Text>
               {actionable ? (
                 <Ionicons
                   name={isSelected ? "chevron-up" : "chevron-down"}
                   size={14}
-                  color={colors.brand[400]}
+                  color="#8c634d"
                   style={{ marginLeft: 8 }}
                 />
               ) : null}
@@ -241,58 +253,31 @@ export function InlineOrderManager({ orderId, onChanged }) {
       </View>
 
       {selectedItem && selectedFlags && (selectedFlags.editable || selectedFlags.canDeliverThis) ? (
-        <View className="rounded-lg border border-primary-200 bg-primary-50 px-3 py-3 gap-2.5">
+        <View className="rounded-xl border border-[#f5c299] bg-[#fff4e8] px-3 py-3 gap-2.5">
           <View className="flex-row items-center justify-between">
-            <Text className="text-sm font-semibold text-brand-900 flex-1 pr-2" numberOfLines={1}>
+            <Text className="text-sm font-semibold text-[#2b1409] flex-1 pr-2" numberOfLines={1}>
               {selectedItem.menuItemId?.name}
             </Text>
             <Pressable onPress={() => setSelectedItemId(null)} hitSlop={8}>
-              <Ionicons name="close" size={16} color={colors.brand[500]} />
+              <Ionicons name="close" size={16} color="#8c634d" />
             </Pressable>
           </View>
-          <View className="flex-row items-center justify-between flex-wrap gap-2">
+          <View className="flex-row items-center justify-end flex-wrap gap-2">
             {selectedFlags.editable ? (
-              <View className="flex-row items-center gap-2">
-                <Pressable
-                  onPress={() => handleQuantityChange(selectedItem, -1)}
-                  disabled={quantityUpdatingId === selectedItem._id || selectedItem.quantity <= 1}
-                  hitSlop={8}
-                  className={`w-7 h-7 rounded-full items-center justify-center border border-brand-300 bg-white ${
-                    selectedItem.quantity <= 1 ? "opacity-40" : ""
-                  }`}
-                >
-                  <Ionicons name="remove" size={14} color={colors.brand[700]} />
-                </Pressable>
-                <Text className="text-sm font-semibold text-brand-900 w-4 text-center">{selectedItem.quantity}</Text>
-                <Pressable
-                  onPress={() => handleQuantityChange(selectedItem, 1)}
-                  disabled={quantityUpdatingId === selectedItem._id}
-                  hitSlop={8}
-                  className="w-7 h-7 rounded-full items-center justify-center bg-primary-700 active:bg-primary-800"
-                >
-                  <Ionicons name="add" size={14} color="#fff" />
-                </Pressable>
-              </View>
-            ) : (
-              <View />
-            )}
-            <View className="flex-row items-center gap-2">
-              {selectedFlags.editable ? (
-                <Button
-                  label="Cancel Item"
-                  variant="danger"
-                  onPress={() => handleRemoveItem(selectedItem)}
-                  loading={removingId === selectedItem._id}
-                />
-              ) : null}
-              {selectedFlags.canDeliverThis ? (
-                <Button
-                  label="Deliver"
-                  onPress={() => handleDeliverItem(selectedItem)}
-                  loading={deliveringItemId === selectedItem._id}
-                />
-              ) : null}
-            </View>
+              <Button
+                label="Cancel Item"
+                variant="danger"
+                onPress={() => handleRemoveItem(selectedItem)}
+                loading={removingId === selectedItem._id}
+              />
+            ) : null}
+            {selectedFlags.canDeliverThis ? (
+              <Button
+                label="Deliver"
+                onPress={() => handleDeliverItem(selectedItem)}
+                loading={deliveringItemId === selectedItem._id}
+              />
+            ) : null}
           </View>
         </View>
       ) : null}
@@ -310,9 +295,16 @@ export function InlineOrderManager({ orderId, onChanged }) {
         />
       </View>
 
-      <View className="flex-row items-center justify-between pt-2 border-t border-brand-100">
-        <Text className="text-sm font-semibold text-brand-900">Total</Text>
-        <Text className="text-base font-bold text-primary-700">{formatMoney(order.totalAmount)}</Text>
+      {activeParcelTotal > 0 ? (
+        <View className="flex-row items-center justify-between pt-1">
+          <Text className="text-xs font-semibold text-[#7a533e]">Parcel Charge</Text>
+          <Text className="text-xs font-bold text-[#c75410]">+{formatMoney(activeParcelTotal)}</Text>
+        </View>
+      ) : null}
+
+      <View className="flex-row items-center justify-between pt-2 border-t border-[#f2e2d4]">
+        <Text className="text-sm font-semibold text-[#2b1409]">Total</Text>
+        <Text className="text-base font-bold text-[#c75410]">{formatMoney(activeOrderTotal)}</Text>
       </View>
       
       <CancelPromptModal
@@ -328,7 +320,7 @@ export function InlineOrderManager({ orderId, onChanged }) {
 
 // The menu picker from AddOrderItemsScreen, inlined the same way — adding
 // items to an in-progress order without navigating to its own screen.
-function InlineAddItemsForm({ orderId, onDone, onCancel }) {
+function InlineAddItemsForm({ orderId, isParcel = false, onDone, onCancel }) {
   const [quantities, setQuantities] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -357,7 +349,11 @@ function InlineAddItemsForm({ orderId, onDone, onCancel }) {
       .map((item) => ({ item, quantity: quantities[item._id] }));
   }, [data?.items, quantities]);
 
-  const addTotal = selectedItems.reduce((sum, { item, quantity }) => sum + item.price * quantity, 0);
+  const addItemsTotal = selectedItems.reduce((sum, { item, quantity }) => sum + item.price * quantity, 0);
+  const addParcelTotal = isParcel
+    ? selectedItems.reduce((sum, { item, quantity }) => sum + (item.parcelCharge ?? 0) * quantity, 0)
+    : 0;
+  const addTotal = addItemsTotal + addParcelTotal;
 
   const { filteredCategories, filteredItems } = useMemo(
     () => filterMenu(data?.categories, data?.items, menuQuery, categoryId),
@@ -387,9 +383,9 @@ function InlineAddItemsForm({ orderId, onDone, onCancel }) {
   return (
     <View className="gap-3">
       <View className="flex-row items-center justify-between">
-        <Text className="text-sm font-semibold text-brand-900">Add More Items</Text>
+        <Text className="text-sm font-semibold text-[#2b1409]">Add More Items</Text>
         <Pressable onPress={onCancel} hitSlop={8}>
-          <Ionicons name="close" size={18} color={colors.brand[500]} />
+          <Ionicons name="close" size={18} color="#8c634d" />
         </Pressable>
       </View>
       {loading ? <LoadingIndicator /> : null}
@@ -408,10 +404,17 @@ function InlineAddItemsForm({ orderId, onDone, onCancel }) {
             items={filteredItems}
             quantities={quantities}
             onChange={updateQuantity}
+            isParcel={isParcel}
           />
-          <View className="flex-row items-center justify-between pt-2 border-t border-brand-100">
-            <Text className="text-sm font-semibold text-brand-900">Total</Text>
-            <Text className="text-base font-bold text-primary-700">{formatMoney(addTotal)}</Text>
+          {addParcelTotal > 0 ? (
+            <View className="flex-row items-center justify-between pt-1">
+              <Text className="text-xs font-semibold text-[#7a533e]">Parcel Charge</Text>
+              <Text className="text-xs font-bold text-[#c75410]">+{formatMoney(addParcelTotal)}</Text>
+            </View>
+          ) : null}
+          <View className="flex-row items-center justify-between pt-2 border-t border-[#f2e2d4]">
+            <Text className="text-sm font-semibold text-[#2b1409]">Total</Text>
+            <Text className="text-base font-bold text-[#c75410]">{formatMoney(addTotal)}</Text>
           </View>
           <ErrorBanner message={submitError} />
           <View className="flex-row gap-2">
@@ -425,22 +428,25 @@ function InlineAddItemsForm({ orderId, onDone, onCancel }) {
 }
 
 const customerSchema = z.object({
-  name: z.string().min(1, "Customer name is required"),
-  mobileNumber: z.string().min(6, "Enter a valid mobile number"),
+  name: z.string().trim().min(1, "Customer name is required"),
+  membersCount: z
+    .string()
+    .trim()
+    .min(1, "Members count is required")
+    .refine((val) => /^\d+$/.test(val) && Number(val) >= 1, "Enter a valid members count (at least 1)"),
   seatNumber: z.string().optional(),
 });
 
 // The Customer Details -> Select Items -> Submit builder from
-// OrderDetailScreen's "new order" mode, inlined into a table row — seating a
+// NewOrderScreen's new-order mode, inlined into a table row — seating a
 // table (or adding another customer to one already occupied) never
 // navigates to its own screen either.
-export function InlineNewOrderForm({ tableId, onCreated, onCancel }) {
+export function InlineNewOrderForm({ tableId, isParcel = false, onCreated, onCancel }) {
   const [step, setStep] = useState(0);
   const [quantities, setQuantities] = useState({});
   const [submitError, setSubmitError] = useState(null);
   const [menuQuery, setMenuQuery] = useState("");
   const [categoryId, setCategoryId] = useState(null);
-  const [lookupStatus, setLookupStatus] = useState("idle");
 
   const { data, loading, error } = useAsync(async () => {
     const [{ data: categories }, { data: items }] = await Promise.all([
@@ -454,37 +460,8 @@ export function InlineNewOrderForm({ tableId, onCreated, onCancel }) {
     control,
     handleSubmit,
     trigger,
-    watch,
-    setValue,
-    getValues,
     formState: { errors, isSubmitting },
-  } = useForm({ resolver: zodResolver(customerSchema), defaultValues: { name: "", mobileNumber: "", seatNumber: "" } });
-
-  const mobileNumber = watch("mobileNumber");
-
-  useEffect(() => {
-    const trimmed = mobileNumber?.trim() ?? "";
-    if (trimmed.length < 6) {
-      setLookupStatus("idle");
-      return undefined;
-    }
-    setLookupStatus("searching");
-    const handle = setTimeout(async () => {
-      try {
-        const { data: matches } = await customersApi.search(trimmed);
-        const exact = matches.find((c) => c.mobileNumber === trimmed);
-        if (exact) {
-          setLookupStatus("found");
-          if (!getValues("name")) setValue("name", exact.name);
-        } else {
-          setLookupStatus("not_found");
-        }
-      } catch {
-        setLookupStatus("idle");
-      }
-    }, 400);
-    return () => clearTimeout(handle);
-  }, [mobileNumber, getValues, setValue]);
+  } = useForm({ resolver: zodResolver(customerSchema), defaultValues: { name: "", membersCount: "", seatNumber: "" } });
 
   function updateQuantity(menuItemId, delta) {
     setQuantities((prev) => {
@@ -501,7 +478,11 @@ export function InlineNewOrderForm({ tableId, onCreated, onCancel }) {
   }, [data?.items, quantities]);
 
   const totalQuantity = selectedItems.reduce((sum, { quantity }) => sum + quantity, 0);
-  const orderTotal = selectedItems.reduce((sum, { item, quantity }) => sum + item.price * quantity, 0);
+  const itemsTotal = selectedItems.reduce((sum, { item, quantity }) => sum + item.price * quantity, 0);
+  const parcelTotal = isParcel
+    ? selectedItems.reduce((sum, { item, quantity }) => sum + (item.parcelCharge ?? 0) * quantity, 0)
+    : 0;
+  const orderTotal = itemsTotal + parcelTotal;
 
   const { filteredCategories, filteredItems } = useMemo(
     () => filterMenu(data?.categories, data?.items, menuQuery, categoryId),
@@ -509,7 +490,7 @@ export function InlineNewOrderForm({ tableId, onCreated, onCancel }) {
   );
 
   async function goToMenu() {
-    const valid = await trigger(["name", "mobileNumber"]);
+    const valid = await trigger(["name", "membersCount"]);
     if (valid) setStep(1);
   }
 
@@ -523,7 +504,8 @@ export function InlineNewOrderForm({ tableId, onCreated, onCancel }) {
       const { data: created } = await ordersApi.create({
         tableId,
         seatNumber: customer.seatNumber,
-        customer,
+        customerName: customer.name,
+        membersCount: Number(customer.membersCount),
         items: selectedItems.map(({ item, quantity }) => ({ menuItemId: item._id, quantity })),
       });
       onCreated(created.order._id);
@@ -535,11 +517,11 @@ export function InlineNewOrderForm({ tableId, onCreated, onCancel }) {
   return (
     <View className="gap-3">
       <View className="flex-row items-center justify-between">
-        <Text className="text-sm font-semibold text-brand-900">
+        <Text className="text-sm font-semibold text-[#2b1409]">
           {step === 0 ? "Customer Details" : "Select Items"}
         </Text>
         <Pressable onPress={onCancel} hitSlop={8}>
-          <Ionicons name="close" size={18} color={colors.brand[500]} />
+          <Ionicons name="close" size={18} color="#8c634d" />
         </Pressable>
       </View>
 
@@ -550,30 +532,24 @@ export function InlineNewOrderForm({ tableId, onCreated, onCancel }) {
         <View className="gap-3">
           <Controller
             control={control}
-            name="mobileNumber"
-            render={({ field: { value, onChange, onBlur } }) => (
-              <TextField
-                label="Mobile Number"
-                value={value}
-                onChangeText={onChange}
-                onBlur={onBlur}
-                error={errors.mobileNumber?.message}
-                keyboardType="phone-pad"
-              />
-            )}
-          />
-          {lookupStatus === "searching" ? (
-            <Text className="text-xs text-brand-500">Searching…</Text>
-          ) : lookupStatus === "found" ? (
-            <Text className="text-xs text-success-700">Existing customer found — name filled in below.</Text>
-          ) : lookupStatus === "not_found" ? (
-            <Text className="text-xs text-brand-500">No match — this will create a new customer.</Text>
-          ) : null}
-          <Controller
-            control={control}
             name="name"
             render={({ field: { value, onChange, onBlur } }) => (
               <TextField label="Name" value={value} onChangeText={onChange} onBlur={onBlur} error={errors.name?.message} />
+            )}
+          />
+          <Controller
+            control={control}
+            name="membersCount"
+            render={({ field: { value, onChange, onBlur } }) => (
+              <TextField
+                label="Members Count"
+                value={value}
+                onChangeText={onChange}
+                onBlur={onBlur}
+                placeholder="e.g. 2"
+                keyboardType="number-pad"
+                error={errors.membersCount?.message}
+              />
             )}
           />
           <Controller
@@ -601,12 +577,19 @@ export function InlineNewOrderForm({ tableId, onCreated, onCancel }) {
             items={filteredItems}
             quantities={quantities}
             onChange={updateQuantity}
+            isParcel={isParcel}
           />
-          <View className="flex-row items-center justify-between pt-2 border-t border-brand-100">
-            <Text className="text-xs text-brand-500">
+          {parcelTotal > 0 ? (
+            <View className="flex-row items-center justify-between pt-1">
+              <Text className="text-xs font-semibold text-[#7a533e]">Parcel Charge</Text>
+              <Text className="text-xs font-bold text-[#c75410]">+{formatMoney(parcelTotal)}</Text>
+            </View>
+          ) : null}
+          <View className="flex-row items-center justify-between pt-2 border-t border-[#f2e2d4]">
+            <Text className="text-xs text-[#8c634d]">
               {selectedItems.length} item{selectedItems.length === 1 ? "" : "s"} · {totalQuantity} qty
             </Text>
-            <Text className="text-base font-bold text-primary-700">{formatMoney(orderTotal)}</Text>
+            <Text className="text-base font-bold text-[#c75410]">{formatMoney(orderTotal)}</Text>
           </View>
           <ErrorBanner message={submitError} />
           <View className="flex-row gap-2">

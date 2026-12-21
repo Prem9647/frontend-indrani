@@ -27,11 +27,11 @@ function buildDeliveryQueue(orders) {
         orderItemId: item._id,
         orderNumber: order.orderNumber,
         tableNumber: order.tableId?.tableNumber,
-        customerName: order.customerId?.name,
+        customerName: order.customerName,
         seatNumber: order.seatNumber,
         itemName: item.menuItemId?.name,
         quantity: item.quantity,
-        orderedAt: order.orderedAt,
+        orderedAt: item.orderedAt || item.createdAt || order.orderedAt,
       });
     }
   }

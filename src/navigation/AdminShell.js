@@ -6,7 +6,6 @@ const WIDE_BREAKPOINT = 768;
 
 const ADMIN_ROUTES = [
   { name: "Dashboard", icon: "grid-outline" },
-  { name: "Customers", icon: "people-circle-outline" },
   { name: "Users", icon: "people-outline" },
   { name: "Tables", icon: "restaurant-outline" },
   { name: "Menu", icon: "book-outline" },
@@ -32,11 +31,13 @@ export function AdminShell({ activeRoute, navigation, children }) {
   if (!isWide) return children;
 
   return (
-    <View style={{ flex: 1, flexDirection: "column" }}>
+    <View style={{ flex: 1, flexDirection: "column", backgroundColor: "#2b1409" }}>
       <TopBar />
       <View style={{ flex: 1, flexDirection: "row" }}>
         <Sidebar routes={ADMIN_ROUTES} activeRoute={activeRoute} navigation={navigation} />
-        <View style={{ flex: 1 }}>{children}</View>
+        <View style={{ flex: 1, borderTopLeftRadius: 24, overflow: "hidden", backgroundColor: "#fdf4eb" }}>
+          {children}
+        </View>
       </View>
     </View>
   );
